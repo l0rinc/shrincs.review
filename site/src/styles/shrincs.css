@@ -160,6 +160,8 @@
   }
   @media (max-width: 640px) {
     .primer-sec { margin-top: 56px; padding-top: 20px; }
+    /* The two path links stand alone. Their glyph boxes vary between the fallback and loaded fonts. */
+    .primer-pins dt > a.mono { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding-block: 0; }
     .primer-sec:first-child { margin-top: 32px; }
     .primer-sec-head > h2 { flex-basis: 100%; order: 3; font-size: 20px; }
     .primer a.primer-up { padding-block: 13px; margin-block: -10px; }

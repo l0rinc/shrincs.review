@@ -104,8 +104,9 @@ test.describe("phones: every control outside a sentence is a 44px target", () =>
   for (const route of ROUTES) {
     test(route, async ({ page }) => {
       await page.goto(route);
-      const found = await page.evaluate((sourceLines) => {
+      const found = await page.evaluate(async (sourceLines) => {
         for (const fold of document.querySelectorAll("details")) fold.open = true;
+        await document.fonts.ready;
         const shown = (el: Element) => {
           const s = getComputedStyle(el), r = el.getBoundingClientRect();
           return s.visibility !== "hidden" && s.display !== "none" && r.width > 0 && r.height > 0 && r.right > 0;
