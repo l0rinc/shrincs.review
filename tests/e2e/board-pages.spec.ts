@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parse } from "yaml";
 import { expect, test, type Page } from "@playwright/test";
@@ -43,6 +43,17 @@ test.describe("task board", () => {
     // Three lines a card: id with slots, title, metadata. No meter, no nested boxes.
     expect(await card.evaluate((el) => [...el.children].map((c) => c.tagName))).toEqual(["P", "P", "P"]);
     await expect(page.locator("[data-board] meter")).toHaveCount(0);
+  });
+
+  test("the launch note explains the usual minimum tier without changing task labels", async ({ page }) => {
+    await page.goto("/board/");
+    await expect(page.locator("[data-open-tiers]")).toContainText("eligible contributors at T1 or above");
+    await expect(page.locator("[data-task='TASK-000005'] .bd-card-meta")).toContainText("min T2");
+    await page.goto("/board/kind/proof-recheck/");
+    await expect(page.locator("[data-open-tiers]")).toContainText("any listed tier");
+    await expect(page.locator("[data-task='TASK-000005']")).toContainText("T2");
+    await page.goto("/board/kind/area-review/");
+    await expect(page.locator("[data-open-tiers]")).toHaveCount(0);
   });
 
   test("a column shows at most 20 cards; under the cap there is no 'Show all' link", async ({ page }) => {
@@ -93,6 +104,15 @@ test.describe("task board", () => {
     await expect(page.locator("main [aria-current='page']")).toHaveCount(0);
   });
 
+  test("a proposed follow-up can already have a task", async ({ page }) => {
+    await page.goto("/board/");
+    const section = page.locator("[data-follow-ups-section]");
+    await expect(section.locator(".section-head > p")).toHaveText(/^\d+ proposed$/);
+    await expect(section.locator("p.note")).toContainText("may already have a lead-research task");
+    await expect(section.getByRole("link", { name: "public task list" })).toHaveAttribute("href", /\/api\/v1\/tasks$/);
+    await expect(section.locator("p.note")).toContainText("cannot claim that task");
+  });
+
   test("/board/ has the recent-activity section: the latest 10 events and 'All activity' to /activity/", async ({ page }) => {
     await page.goto("/board/");
     const section = page.locator("section[data-recent-activity]");
@@ -115,17 +135,28 @@ test.describe("task board", () => {
 test.describe("column cap", () => {
   // The fixture tree has too few tasks to reach the cap of 20, so this builds the fixture site a second time with
   // BOARD_COLUMN_CAP=1 (site/src/lib/board.ts) and reads the board it produced. One build, in the chromium project.
-  let html = "";
+  let html = "", questions = "", leads = "", allTasks = "";
   test.beforeAll(({ browserName }, testInfo) => {
     if (testInfo.project.name !== "chromium" || browserName !== "chromium") return;
     test.setTimeout(240_000);
     const out = testInfo.outputPath("dist-cap");
+    // An open question task below the cap and a completed task from a focus proposal.
+    const snapshot = JSON.parse(readFileSync(resolve("tests/fixtures/api-snapshot.json"), "utf8"));
+    snapshot.tasks.push({ id: "TASK-000101", state: "open", slots: 1, active: 0, fulfilled: 0, holders: [] });
+    snapshot.implementer.entries.find((e: { id: string }) => e.id === "IMN-000005").round_task = "TASK-000103";
+    snapshot.tasks.push({ id: "TASK-000103", state: "done", slots: 1, active: 0, fulfilled: 1, holders: [] });
+    snapshot.tasks.push({ id: "unsolicited-finding", state: "open", slots: 0, active: 0, fulfilled: 0, holders: [] });
+    const input = testInfo.outputPath("cap-snapshot.json");
+    writeFileSync(input, JSON.stringify(snapshot));
     execFileSync("npx", ["astro", "build", "--outDir", out], {
       cwd: resolve("site"),
-      env: { ...process.env, CONTENT_ROOT: resolve("tests/fixtures/content"), API_SNAPSHOT: resolve("tests/fixtures/api-snapshot.json"), BOARD_COLUMN_CAP: "1" },
+      env: { ...process.env, CONTENT_ROOT: resolve("tests/fixtures/content"), API_SNAPSHOT: input, BOARD_COLUMN_CAP: "1" },
       stdio: "pipe",
     });
     html = readFileSync(join(out, "board", "index.html"), "utf8");
+    allTasks = readFileSync(join(out, "board", "all", "index.html"), "utf8");
+    questions = readFileSync(join(out, "questions", "index.html"), "utf8");
+    leads = readFileSync(join(out, "leads", "index.html"), "utf8");
   });
 
   test("a column with more tasks than the cap shows the first ones and 'Show all N' to its state page", async ({ page }, testInfo) => {
@@ -133,11 +164,11 @@ test.describe("column cap", () => {
     await page.setContent(html);
     await expect(page.locator("[data-board]")).toHaveAttribute("data-cap", "1");
     const open = page.locator("[data-board] > [data-column='open']");
-    await expect(open.locator("[data-column-total]")).toHaveText("2");
+    await expect(open.locator("[data-column-total]")).toHaveText("4");
     await expect(open.locator("[data-task]")).toHaveCount(1);
     await expect(open.locator("[data-task]")).toHaveAttribute("data-task", "TASK-000001");
     const more = open.locator("a[data-show-all='open']");
-    await expect(more).toHaveText("Show all 2 →");
+    await expect(more).toHaveText("Show all 4 →");
     await expect(more).toHaveAttribute("href", "/board/state/open/");
     // A column at the cap shows all of its tasks and no link.
     const full = page.locator("[data-board] > [data-column='full']");
@@ -145,9 +176,51 @@ test.describe("column cap", () => {
     await expect(full.locator("[data-show-all]")).toHaveCount(0);
     await expect(page.locator("[data-show-all]")).toHaveCount(1);
   });
+
+  test("a task below the cap has a row even if it has no file", async ({ page }) => {
+    test.skip(test.info().project.name !== "chromium", "the capped build is made once, in the chromium project");
+    await page.setContent(html);
+    await expect(page.locator("[data-task='TASK-000101']")).toHaveCount(0);
+    await expect(page.locator("[data-task='TASK-000103'] .bd-card-title a")).toHaveAttribute("href", "/leads/#IMN-000005");
+    await expect(page.locator("[data-task='TASK-000103'] .bd-card-meta")).toContainText("Tier unknown");
+    await page.setContent(questions);
+    await expect(page.locator("#ASK-000001 a[href='/board/all/#TASK-000101']")).toHaveText("TASK-000101");
+    await expect(page.locator("#ASK-000002")).toContainText("TASK-000102");
+    await expect(page.locator("#ASK-000002 a[href*='TASK-000102']")).toHaveCount(0);
+
+    await page.setContent(leads);
+    await expect(page.locator("#IMN-000005 [data-state='done']")).toHaveCount(1);
+    await expect(page.locator("#IMN-000005 a[href='/board/all/#TASK-000103']")).toHaveText("TASK-000103");
+
+    await page.setContent(allTasks);
+    await expect(page.locator("#TASK-000101 a[href='/questions/#ASK-000001']")).toHaveText("ASK-000001");
+    await expect(page.locator("#TASK-000103 a[href='/leads/#IMN-000005']")).toHaveText("IMN-000005");
+    await expect(page.locator("[data-board-table] [data-task]")).toHaveCount(8);
+    await expect(page.locator("[data-board-count]")).toHaveText(
+      "8 tasks · 3 of 8 slots leased · 0 leases on 1 task with no slot limit · 1 fulfilled · no lease data for 2 tasks",
+    );
+    await expect(page.locator("#unsolicited-finding a[href='/board/all/#unsolicited-finding']")).toHaveText("unsolicited-finding");
+    await expect(page.locator("#TASK-000101")).toHaveAttribute("data-task", "TASK-000101");
+    await expect(page.locator("#TASK-000101")).toContainText("Tier unknown");
+    await expect(page.locator("#TASK-000101")).toContainText(/open/i);
+    await expect(page.locator("#TASK-000001 a[href='/node/TASK-000001/']")).toHaveText("TASK-000001");
+  });
 });
 
 test.describe("board facet pages", () => {
+  test("the board links to an uncapped table with all task states", async ({ page }) => {
+    await page.goto("/board/");
+    await page.locator("[data-board-filter] summary").click();
+    await page.getByRole("link", { name: "View all tasks in one table" }).click();
+    await expect(page).toHaveURL(/\/board\/all\/$/);
+    await expect(page.locator("[data-back-link]")).toHaveAttribute("href", "/board/");
+    await expect(page.locator("[data-board-table] [data-task]")).toHaveCount(5);
+    await expect(page.locator("[data-board-table] th", { hasText: "State" })).toHaveCount(1);
+    await page.goto("/board/all/#TASK-000003");
+    await expect(page.locator("tr:target")).toHaveAttribute("data-task", "TASK-000003");
+    await expect(page.locator("tr:target")).toBeInViewport();
+  });
+
   test("the state page a capped column links to is a compact table of every task in that state", async ({ page }) => {
     const res = await page.goto("/board/state/open/");
     expect(res?.status()).toBe(200);
@@ -502,11 +575,16 @@ test.describe("across the Board and Leaderboard pages", () => {
 
   test("counts use the right plural", async ({ page }) => {
     await page.goto("/board/");
-    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 9 slots leased");
+    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 6 slots leased · no lease data for 2 tasks");
     await page.goto("/board/kind/area-review/");
     await expect(page.locator("[data-board-count]")).toHaveText(/^1 task · /);
     await page.goto("/board/state/retired/");
-    await expect(page.locator("[data-board-count]")).toHaveText("1 task · 0 of 1 slot leased");
+    await expect(page.locator("[data-board-count]")).toHaveText("1 task · lease data unavailable");
+    const row = page.locator("[data-task='TASK-000005']");
+    await expect(row).toContainText("1 slot · lease data unavailable");
+    await expect(row).toContainText("Not reported");
+    await page.goto("/node/TASK-000005/");
+    await expect(page.locator("[data-record-fields]")).toContainText("1 slot · lease data unavailable");
     await page.goto("/leaderboards/");
     expect(await page.locator("main").innerText()).not.toMatch(/\b1 (tasks|events|people|slots|entries|leases)\b/);
   });

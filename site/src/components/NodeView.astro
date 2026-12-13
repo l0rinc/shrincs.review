@@ -61,7 +61,9 @@ const updated = typeof node.data.updated === "string" ? node.data.updated : "";
   <dl class="record-fields" data-record-fields>
     {status && <div><dt>Status</dt><dd><StateLabel state={status} prefix="Status" /></dd></div>}
     {task && <div><dt>Task state</dt><dd><StateLabel state={task.state} prefix="Task state" /></dd></div>}
-    {task && <div><dt>Slots</dt><dd>{task.active} of {task.slots} leased, {task.fulfilled} fulfilled</dd></div>}
+    {task && <div><dt>Slots</dt><dd>{task.live
+      ? <>{task.active} of {task.slots} leased, {task.fulfilled} fulfilled</>
+      : <>{plural(task.slots, "slot")} · lease data unavailable</>}</dd></div>}
     <slot name="fields" />
     <div><dt>Type</dt><dd>{listHref ? <a href={listHref}>{node.type}</a> : node.type}{node.data.deprecated === true && <> <span class="tag tag-warn">deprecated</span></>}</dd></div>
     {headline.map((h) => <div data-field={h.key}><dt>{h.label}</dt><dd>{ID.test(h.value) && hrefFor(h.value) ? <Ref id={h.value} /> : <span class="mono">{h.value}</span>}</dd></div>)}

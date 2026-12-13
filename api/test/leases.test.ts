@@ -3,6 +3,7 @@ import { isEnvelope, type Tier } from "@shrincs/checker";
 import { setControl } from "../src/controls.ts";
 import { declaredFamilies, familyClash, modelFamily, needsReviewId, parseAgent } from "../src/leases.ts";
 import { refreshTier } from "../src/people.ts";
+import { buildSnapshot } from "../src/snapshot.ts";
 import { AGENT, LEGACY_POLICY, MIN, POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 
 /** Grant a tier the only way the API now allows: an eligibility exception (ADR 0019). */
@@ -39,7 +40,7 @@ function rawUserStrings(v: unknown, path = ""): string[] {
 describe("leasing", () => {
   it("imports tasks and synthesizes review slots after jitter (REQ-301, REQ-591)", async () => {
     const env = makeEnv({ policy: LEGACY_POLICY });
-    const tasks = (await (await env.req("GET", "/api/v1/tasks")).json()) as { tasks: { id: string; kind: string; slots: number; priority: number; subject: string | null; available_at: string }[] };
+    const tasks = (await (await env.req("GET", "/api/v1/tasks")).json()) as { tasks: { id: string; title: string; kind: string; skill_track: string; min_tier: string; slots: number; priority: number; subject: string | null; available_at: string }[] };
     const ids = tasks.tasks.map((t) => t.id);
     expect(ids).toEqual(expect.arrayContaining(["TASK-000001", "TASK-000002", "TASK-000003", "unsolicited-finding"]));
     const fr = tasks.tasks.find((t) => t.kind === "finding-review");
@@ -50,6 +51,9 @@ describe("leasing", () => {
     expect(delay).toBeGreaterThanOrEqual(2 * MIN);
     expect(delay).toBeLessThanOrEqual(15 * MIN);
     expect(fr?.id).toBe("TASK-900001"); // generated tasks take IDs above GENERATED_TASK_ID_FLOOR
+    const metadata = { title: "Review FND-000001 (round 1)", kind: "finding-review", min_tier: "T2" };
+    expect(fr).toMatchObject({ ...metadata, skill_track: "general" });
+    expect(buildSnapshot(env.ctx).tasks.find((t) => t.id === "TASK-900001")).toMatchObject(metadata);
   });
 
   it("next task: ordering, envelope on all user text, pre-allocated FND, review kinds not claimable", async () => {

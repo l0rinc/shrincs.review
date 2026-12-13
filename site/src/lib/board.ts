@@ -5,6 +5,18 @@ import { TASK_STATES, type SnapshotTaskLive, type TaskState } from "@shrincs/che
 import type { TaskRow } from "./data.ts";
 import { plural } from "./format.ts";
 
+/** Group the task states in the snapshot separately from the triage state of each follow-up (ADR 0033). */
+export function followUpTaskIndex(rows: readonly SnapshotTaskLive[]): Map<string, SnapshotTaskLive[]> {
+  const index = new Map<string, SnapshotTaskLive[]>();
+  for (const task of rows) {
+    if (task.kind !== "lead-research" || !task.subject?.startsWith("LEAD-auto-")) continue;
+    const group = index.get(task.subject);
+    if (group) group.push(task);
+    else index.set(task.subject, [task]);
+  }
+  return index;
+}
+
 /** Cards shown in one board column before the rest moves behind "Show all N". */
 export const COLUMN_CAP = 20;
 
@@ -48,26 +60,39 @@ export function boardColumns<T extends Pick<TaskRow, "state">>(rows: readonly T[
   });
 }
 
-export interface BoardTotals {
-  tasks: number;
-  /** Concurrent leases the tasks allow in total. */
-  slots: number;
-  /** Slots under an active lease. */
-  leased: number;
-  /** Slots whose work was handed in. */
-  fulfilled: number;
-}
-
-export function boardTotals(rows: readonly Pick<TaskRow, "slots" | "active" | "fulfilled">[]): BoardTotals {
-  return rows.reduce((s, r) => ({ tasks: s.tasks + 1, slots: s.slots + r.slots, leased: s.leased + r.active, fulfilled: s.fulfilled + r.fulfilled }),
-    { tasks: 0, slots: 0, leased: 0, fulfilled: 0 });
-}
-
 /** The task API's value for a task without a slot limit (api/src/tasks.ts, UNBOUNDED). */
 const NO_LIMIT = 0;
 
+type SlotRow = Pick<TaskRow, "slots" | "active" | "fulfilled" | "live">;
+
+/** The board and each filter page use the same count. Only finite slots reported by the API belong in a fraction. */
+export function boardTotals(rows: readonly SlotRow[]): string {
+  let slots = 0, leased = 0, unlimited = 0, unlimitedLeases = 0, fulfilled = 0, missing = 0;
+  for (const row of rows) {
+    if (!row.live) {
+      missing++;
+      continue;
+    }
+    if (row.slots === NO_LIMIT) {
+      unlimited++;
+      unlimitedLeases += row.active;
+    } else {
+      slots += row.slots;
+      leased += row.active;
+    }
+    fulfilled += row.fulfilled;
+  }
+  const parts = [plural(rows.length, "task")];
+  if (slots > 0) parts.push(`${leased} of ${plural(slots, "slot")} leased`);
+  if (unlimited > 0) parts.push(`${plural(unlimitedLeases, "lease")} on ${plural(unlimited, "task")} with no slot limit`);
+  if (fulfilled > 0) parts.push(`${fulfilled} fulfilled`);
+  if (missing > 0) parts.push(missing === rows.length ? "lease data unavailable" : `no lease data for ${plural(missing, "task")}`);
+  return parts.join(" · ");
+}
+
 /** "1 of 3 slots leased", with ", 1 fulfilled" when some of the work is already in. A task without a slot limit says so. */
-export function slotText(t: Pick<TaskRow, "slots" | "active" | "fulfilled">): string {
+export function slotText(t: SlotRow): string {
+  if (!t.live) return `${t.slots === NO_LIMIT ? "No slot limit" : plural(t.slots, "slot")} · lease data unavailable`;
   const done = t.fulfilled > 0 ? `, ${t.fulfilled} fulfilled` : "";
   return t.slots === NO_LIMIT ? `${t.active} leased${done}, no slot limit` : `${t.active} of ${plural(t.slots, "slot")} leased${done}`;
 }
@@ -80,7 +105,7 @@ export function slotText(t: Pick<TaskRow, "slots" | "active" | "fulfilled">): st
  */
 export function liveTaskRow(t: SnapshotTaskLive): TaskRow {
   return {
-    id: t.id, title: t.title ?? t.id, kind: t.kind ?? (t.id.startsWith("FND-") ? "finding-review" : "unknown"), track: t.skill_track ?? "general",
+    id: t.id, title: t.title ?? t.subject ?? t.id, kind: t.kind ?? (t.id.startsWith("FND-") ? "finding-review" : "unknown"), track: t.skill_track ?? "general",
     min_tier: t.min_tier ?? "", slots: t.slots, active: t.active, fulfilled: t.fulfilled, state: t.state, holders: t.holders ?? [],
     targets: t.targets ?? (t.id.startsWith("FND-") ? [t.id] : []), priority: t.priority ?? 0, live: true,
   };

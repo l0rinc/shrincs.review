@@ -4,6 +4,7 @@
 // Every body is an untrusted envelope: only the text between its markers is shown, as escaped plain text.
 // Shared classes only: the section is rendered on finding pages.
 import Entry from "./ImplementerEntry.astro";
+import Ref from "./Ref.astro";
 import { FIX_STEPS, fixStatus, snapshot, type FixStatus } from "../lib/data.ts";
 import type { SnapshotImplementerEntry } from "@shrincs/checker";
 
@@ -70,7 +71,7 @@ const taskState = (id: string) => snapshot.tasks.find((t) => t.id === id)?.state
       <p class="text-sm muted m-0">Each request opens a fresh review round with new reviewers, or joins the round already open. The normal rules alone decide the outcome.</p>
       {rounds.map((t) => (
         <div data-second-look-round={t}>
-          <h4 class="mb-1">Round task <span class="mono">{t}</span>{taskState(t) && <span class="text-sm muted"> ({taskState(t)})</span>}</h4>
+          <h4 class="mb-1">Round task <Ref id={t} />{taskState(t) && <span class="text-sm muted"> ({taskState(t)})</span>}</h4>
           <ul class="list-none p-0">{secondLooks.filter((e) => (e.round_task ?? "unknown") === t).map((e) => <Entry e={e} all={all} />)}</ul>
         </div>
       ))}

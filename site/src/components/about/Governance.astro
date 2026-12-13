@@ -3,6 +3,7 @@
 // it is the whole of /about/governance/: the title becomes the page's h1 and every heading moves up one level.
 import "../../styles/pages-info.css";
 import Person from "../Person.astro";
+import LaunchTiers from "../LaunchTiers.astro";
 import Ref from "../Ref.astro";
 import Md from "../Md.astro";
 import Time from "../Time.astro";
@@ -39,7 +40,11 @@ const decisions = allDecisions().sort((a, b) => String(b.rec.data.id).localeComp
   <ol class="pi-numlist" role="list" data-rule-summary>
     <li><p>No acceptance below the claimed severity while initial review leases are still active.</p></li>
     <li><p>Accepted: enough supporting reviews at a level, no refuting and no duplicate votes. Refuted: enough refuting reviews and no support; for high and critical claims, {q.unanimous_t2_refutation.count} unanimous refutations from {q.unanimous_t2_refutation.min_tier}+ reviewers suffice. Duplicate: {q.duplicate.default} votes naming the same earlier finding ({q.duplicate.high_critical} for high and critical).</p></li>
-    <li><p>Conflicting verdicts escalate once per round with {plural(q.escalation.extra_slots, "extra slot")} for {q.escalation.slot_min_tier} or badge holders.</p></li>
+    <li>
+      <p>Conflicting verdicts open {plural(q.escalation.extra_slots, "extra slot")} once per round.
+        These escalation slots normally require {q.escalation.slot_min_tier} or an expert badge.</p>
+      <LaunchTiers />
+    </li>
     <li><p>After escalation a supermajority decides (accept: quorum + {q.supermajority.accept_extra_over_quorum} and {q.supermajority.accept_ratio * 100}%; refute: {Math.round(q.supermajority.refute_ratio * 100)}%); otherwise a maintainer decides with a public decision file.</p></li>
     <li><p>Appeals: once, within {plural(q.appeal_window_days, "day")}, decided by an uninvolved maintainer.</p></li>
   </ol>

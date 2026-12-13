@@ -41,6 +41,8 @@ export interface SnapshotTaskLive {
   // The fields below are present only on a task the API generated (no task file in the repo), so a reader that has
   // no file can still label it (issue 6058). A task with a file never carries them: the list stays small. Additive;
   // absent in older snapshots.
+  /** The source lead of a generated follow-up, where present. */
+  subject?: string;
   title?: string;
   kind?: string;
   min_tier?: Tier;

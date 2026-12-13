@@ -1,6 +1,5 @@
 ---
-// The Board section, on one page (owner amendment 6): the task board, the proposed follow-ups that are not tasks
-// yet (ADR 0016 puts them on the public board), then the latest activity with a link to the full log.
+// The task board, proposed follow-ups (which can already have tasks, ADR 0033) and recent activity.
 import "../../styles/pages-board.css";
 import { SKILL_TRACKS, TASK_KINDS, TASK_STATES } from "@shrincs/checker";
 import Base from "../../layouts/Base.astro";
@@ -8,6 +7,7 @@ import ActivityList from "../../components/ActivityList.astro";
 import BoardView from "../../components/BoardView.astro";
 import FollowUpList from "../../components/FollowUpList.astro";
 import BoardFreshness from "../../components/board/BoardFreshness.astro";
+import { config } from "../../lib/config.ts";
 import { activity, openFollowUps, tasks } from "../../lib/data.ts";
 import { BOARD_FACETS, boardTotals, columnCap, facetHref, facetRows, type BoardFacet } from "../../lib/board.ts";
 import { plural } from "../../lib/format.ts";
@@ -20,7 +20,7 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
 <Base title="Task board" scripts={["/js/board-freshness.js"]} description="Every review task by state, who holds it, and the latest activity." feed={{ href: "/activity/tasks.xml", title: "Task activity" }}>
   <div class="page-head">
     <h1>Task board</h1>
-    <p class="lede">Every task by state. Tasks are files in the repo, handed out by the task API as time-limited leases.
+    <p class="lede">The Task API grants time-limited leases for tasks defined in the repository or created automatically.
       Review tasks often have several slots on purpose, so that several independent people look at the same area.</p>
   </div>
 
@@ -28,11 +28,12 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <div class="section-head">
       <h2 id="tasks-h">Tasks by state</h2>
       <p data-board-count data-live-tasks={tasks.filter((t) => t.live).map((t) => t.id).join(" ")}
-        data-local-slots={JSON.stringify(tasks.filter((t) => !t.live).map((t) => [t.id, t.slots]))}>{plural(totals.tasks, "task")} · {totals.leased} of {plural(totals.slots, "slot")} leased{totals.fulfilled > 0 && ` · ${totals.fulfilled} fulfilled`}</p>
+        data-local-slots={JSON.stringify(tasks.filter((t) => !t.live).map((t) => [t.id, t.slots]))}>{totals}</p>
     </div>
     <BoardFreshness tasks />
     <details class="fold bd-filter" data-board-filter>
       <summary>Filter by kind, track or state</summary>
+      <p class="note"><a href="/board/all/">View all tasks in one table</a></p>
       {facets.map(([facet, values]) => (
         <ul class="filter-row" aria-label={`Tasks by ${facet}`}>
           <li class="filter-label">{BOARD_FACETS[facet]}</li>
@@ -44,16 +45,21 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <details class="fold bd-how">
       <summary>How these are counted</summary>
       <p>Tasks are the task definitions in <code>tasks/</code> plus tasks known only to the task API. A slot is one concurrent lease that a task allows.
-        “Leased” counts active leases; “fulfilled” counts leases whose work was submitted. A column shows its first {plural(columnCap(), "task")} at most; “Show all” opens the full list.</p>
+        The slot count covers tasks with a limit in the API snapshot. Active leases on unlimited tasks appear separately.
+        Tasks missing from the snapshot still appear with their configured capacity and no lease count.
+        “Fulfilled” counts leases whose work was submitted across both groups.
+        A column shows up to {plural(columnCap(), "task")}. “Show all” opens the full list.</p>
     </details>
   </section>
 
   <section aria-labelledby="board-fu-h" class="section bd-follow-ups" data-follow-ups-section>
     <div class="section-head">
       <h2 id="board-fu-h">Proposed follow-ups</h2>
-      <p>{openFollowUps.length} proposed · not tasks yet</p>
+      <p>{openFollowUps.length} proposed</p>
     </div>
-    <p class="note">Follow-up questions from merged work wait here for triage, which turns them into <code>lead-research</code> tasks. They cannot be leased.</p>
+    <p class="note">A proposed follow-up may already have a <code>lead-research</code> task. To check its status, look for the
+      follow-up ID in the <code>subject</code> field of the <a href={`${config.apiBase}/tasks`}>public task list</a>.
+      The people who asked the question cannot claim that task.</p>
     <FollowUpList items={openFollowUps.slice(0, FOLLOW_UPS)} empty="No proposed follow-ups." />
     <p class="more-link"><a href="/leads/">All leads →</a></p>
   </section>

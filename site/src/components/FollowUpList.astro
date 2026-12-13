@@ -3,6 +3,7 @@
 // data: it is shown only inside the untrusted envelope. The table scrolls inside its own box on narrow screens.
 import "../styles/pages-b.css";
 import type { DerivedLead } from "@shrincs/checker";
+import { followUpTasks } from "../lib/data.ts";
 import Person from "./Person.astro";
 import Ref from "./Ref.astro";
 import StateLabel from "./StateLabel.astro";
@@ -19,7 +20,13 @@ const { items, empty = "No open follow-up questions.", showState = false, label 
         {items.map((f) => (
           <tr data-follow-up={f.id}>
             <td><WrapId id={f.id} href={`/leads/${f.id}/`} /></td>
-            <td class="col-title"><UntrustedText inline text={f.title} objectId={f.id} authorId={f.credited[0] ?? null} />{f.severity_guess && <span class="cell-note">Severity guess: {f.severity_guess}</span>}</td>
+            <td class="col-title">
+              <UntrustedText inline text={f.title} objectId={f.id} authorId={f.credited[0] ?? null} />
+              {f.severity_guess && <span class="cell-note">Severity guess: {f.severity_guess}</span>}
+              {followUpTasks.get(f.id)?.map((task) => (
+                <span class="cell-note" data-follow-up-task={task.id}>Task <Ref id={task.id} /> <StateLabel state={task.state} prefix="Task state" /></span>
+              ))}
+            </td>
             <td><Ref id={f.source} /></td>
             <td>{f.targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</td>
             {showState && <td><StateLabel state={f.state} />{f.promoted_to && <> as <Ref id={f.promoted_to} /></>}</td>}

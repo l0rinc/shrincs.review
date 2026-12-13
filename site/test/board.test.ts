@@ -1,14 +1,54 @@
 // The task board's view model (site/src/lib/board.ts): the column cap, the "Show all" target and the empty stub
 // (UX audit: the board was about 48,500px tall; KICKOFF19 section 5).
 import { describe, expect, it } from "vitest";
-import { TASK_STATES } from "@shrincs/checker";
-import { COLUMN_CAP, boardColumns, boardTotals, columnCap, facetHref, facetRows, liveTaskRow, slotText } from "../src/lib/board.ts";
+import { TASK_STATES, type SnapshotTaskLive } from "@shrincs/checker";
+import { COLUMN_CAP, boardColumns, boardTotals, columnCap, facetHref, facetRows, followUpTaskIndex, slotText, liveTaskRow } from "../src/lib/board.ts";
 
 type Row = { id: string; state: (typeof TASK_STATES)[number]; kind: string; track: string; slots: number; active: number; fulfilled: number };
 const row = (n: number, over: Partial<Row> = {}): Row => ({
   id: `TASK-${String(n).padStart(6, "0")}`, state: "open", kind: "area-review", track: "general", slots: 1, active: 0, fulfilled: 0, ...over,
 });
 const many = (count: number, over: Partial<Row> = {}) => Array.from({ length: count }, (_, i) => row(i + 1, over));
+
+describe("liveTaskRow", () => {
+  const live: SnapshotTaskLive = {
+    id: "TASK-000123", state: "open", slots: 3, active: 1, fulfilled: 1,
+    holders: [{ id: 1, login: "alice", lease: "LSE-000001" }],
+  };
+  it("lists a generated task under its actual kind and track", () => {
+    const task = liveTaskRow({
+      ...live, kind: "statement-check", skill_track: "formal-methods", min_tier: "T2", priority: 5, subject: "PRF-example",
+    });
+    expect(task).toMatchObject({ ...live, title: "PRF-example", min_tier: "T2", priority: 5, live: true });
+    expect(facetRows([task], "kind", "statement-check")).toEqual([task]);
+    expect(facetRows([task], "track", "formal-methods")).toEqual([task]);
+    expect(facetRows([task], "track", "general")).toEqual([]);
+  });
+  it("matches follow-ups by their full subject ID, independently of the task state", () => {
+    const subject = "LEAD-auto-FND-000001-1";
+    const first = { ...live, kind: "lead-research", subject };
+    const next = { ...first, id: "TASK-000124", state: "done" as const };
+    const other = { ...first, id: "TASK-000125", subject: subject + "0" };
+    const byLead = followUpTaskIndex([
+      first, next, other, live, { ...first, subject: undefined }, { ...first, subject: "ASK-000001#question" },
+      { ...first, subject: "LEAD-000001" }, { ...first, kind: "area-review" },
+    ]);
+    expect([...byLead.keys()]).toEqual([subject, other.subject]);
+    expect(byLead.get(subject)).toEqual([first, next]);
+    expect(byLead.get(other.subject)).toEqual([other]);
+    expect(followUpTaskIndex([]).size).toBe(0);
+  });
+  it("prefers the generated finding review title over its subject ID", () => {
+    const metadata = { title: "Review FND-005030 (round 1)", kind: "finding-review", min_tier: "T2" } as const;
+    const task = liveTaskRow({ ...live, ...metadata, id: "TASK-900966", subject: "FND-005030", skill_track: "general" });
+    expect(task).toMatchObject({ ...metadata, track: "general" });
+    expect(facetRows([task], "kind", "finding-review")).toEqual([task]);
+  });
+  it("keeps the ID fallback without inventing a minimum tier for older snapshots", () => {
+    expect(liveTaskRow(live)).toMatchObject({ ...live, title: live.id, kind: "unknown", track: "general", min_tier: "", priority: 0 });
+    expect(liveTaskRow({ ...live, id: "FND-000001" })).toMatchObject({ kind: "finding-review", targets: ["FND-000001"] });
+  });
+});
 
 describe("columnCap", () => {
   it("is 20 unless the build overrides it", () => {
@@ -95,18 +135,36 @@ describe("facet pages", () => {
 });
 
 describe("totals and slot text", () => {
+  const reported = (n: number, over: Partial<Row> = {}) => ({ ...row(n, over), live: true });
+
   it("adds up tasks, slots, active leases and fulfilled slots", () => {
-    expect(boardTotals([row(1, { slots: 3, active: 1 }), row(2), row(3, { slots: 2, active: 1, fulfilled: 1 })])).toEqual({ tasks: 3, slots: 6, leased: 2, fulfilled: 1 });
-    expect(boardTotals([])).toEqual({ tasks: 0, slots: 0, leased: 0, fulfilled: 0 });
+    expect(boardTotals([reported(1, { slots: 3, active: 1 }), reported(2), reported(3, { slots: 2, active: 1, fulfilled: 1 })]))
+      .toBe("3 tasks · 2 of 6 slots leased · 1 fulfilled");
+    expect(boardTotals([reported(1)])).toBe("1 task · 0 of 1 slot leased");
+    expect(boardTotals([])).toBe("0 tasks");
+  });
+  it("keeps unlimited leases out of the finite slot count and includes all submissions", () => {
+    expect(boardTotals([reported(1, { slots: 0, active: 3 })])).toBe("1 task · 3 leases on 1 task with no slot limit");
+    expect(boardTotals([reported(1, { slots: 0 })])).toBe("1 task · 0 leases on 1 task with no slot limit");
+    expect(boardTotals([reported(1, { slots: 2, active: 1, fulfilled: 1 }), reported(2, { slots: 0, active: 1, fulfilled: 2 })]))
+      .toBe("2 tasks · 1 of 2 slots leased · 1 lease on 1 task with no slot limit · 3 fulfilled");
+  });
+  it("keeps tasks absent from the snapshot out of every lease count", () => {
+    const local = { ...row(1, { slots: 3 }), live: false };
+    expect(boardTotals([local])).toBe("1 task · lease data unavailable");
+    expect(boardTotals([local, reported(2, { active: 1 }), reported(3, { slots: 0, active: 2 })]))
+      .toBe("3 tasks · 1 of 1 slot leased · 2 leases on 1 task with no slot limit · no lease data for 1 task");
+    expect(slotText(local)).toBe("3 slots · lease data unavailable");
+    expect(slotText({ ...local, slots: 0 })).toBe("No slot limit · lease data unavailable");
   });
   it("writes the slots of a task with the right plural", () => {
-    expect(slotText({ slots: 3, active: 1, fulfilled: 0 })).toBe("1 of 3 slots leased");
-    expect(slotText({ slots: 1, active: 0, fulfilled: 0 })).toBe("0 of 1 slot leased");
-    expect(slotText({ slots: 2, active: 1, fulfilled: 1 })).toBe("1 of 2 slots leased, 1 fulfilled");
+    expect(slotText({ live: true, slots: 3, active: 1, fulfilled: 0 })).toBe("1 of 3 slots leased");
+    expect(slotText({ live: true, slots: 1, active: 0, fulfilled: 0 })).toBe("0 of 1 slot leased");
+    expect(slotText({ live: true, slots: 2, active: 1, fulfilled: 1 })).toBe("1 of 2 slots leased, 1 fulfilled");
   });
   it("says so when a task has no slot limit (0 in the task API)", () => {
-    expect(slotText({ slots: 0, active: 3, fulfilled: 0 })).toBe("3 leased, no slot limit");
-    expect(slotText({ slots: 0, active: 1, fulfilled: 2 })).toBe("1 leased, 2 fulfilled, no slot limit");
+    expect(slotText({ live: true, slots: 0, active: 3, fulfilled: 0 })).toBe("3 leased, no slot limit");
+    expect(slotText({ live: true, slots: 0, active: 1, fulfilled: 2 })).toBe("1 leased, 2 fulfilled, no slot limit");
   });
 });
 

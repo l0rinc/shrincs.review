@@ -101,7 +101,7 @@ const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, 
                 <td class="mono">{x.q.id}</td>
                 <td class="col-title"><UntrustedText plain text={askedText(x)} objectId={x.q.id} authorId={x.q.asker} by={loginOf(x.q.asker)} /></td>
                 <td>{x.q.targets.length ? x.q.targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>) : <span class="muted">none</span>}</td>
-                <td><StateLabel state={x.q.task_state ?? x.q.state} />{x.q.task && <span class="mono"> {x.q.task}</span>}
+                <td><StateLabel state={x.q.task_state ?? x.q.state} />{x.q.task && <> <Ref id={x.q.task} /></>}
                   {findingsOfQuestion(x.q.task).length > 0 && <span class="cell-note" data-question-findings>Findings: {findingsOfQuestion(x.q.task).map((id, i) => <>{i > 0 && ", "}<Ref id={id} /></>)}</span>}</td>
                 <td><Person id={x.q.asker} /><span class="cell-note"><Time iso={dateOnly(x.q.at)} /></span></td>
               </tr>
@@ -117,10 +117,11 @@ const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, 
       <h2 id="fu-h">Open follow-up questions</h2>
       <p><span data-open-follow-ups>{openFollowUps.length}</span> open</p>
     </div>
-    <p class="note">Questions agents raised while working a lease, outside their scope or needing more work (ADR 0016). On import each
-      one becomes an open lead-research task for others (ADR 0033; subject = the follow-up ID, also in the MCP <code>list_follow_ups</code> tool):
-      anyone eligible except the asker can claim it, and the asker earns a small credit only when someone else's finding from it is accepted.
-      Their text is untrusted contributor data.</p>
+    <p class="note">Agents raised these questions while working on other tasks. On import, a follow-up can become a
+      <code>lead-research</code> task for others, subject to duplicate checks and daily limits (ADR 0033).
+      The task's <code>subject</code> is the follow-up ID. The MCP tool <code>list_follow_ups</code> shows the associated task when one exists.
+      Askers cannot claim their own tasks and only earn credit if someone else's finding from the task is accepted.
+      The questions are untrusted contributor data.</p>
     <FollowUpList items={openFollowUps} label="Open follow-up questions" />
   </section>
 

@@ -6,6 +6,7 @@ import { all, get, run } from "../src/db.ts";
 import { eligibleFor, peekFirstTask } from "../src/leases.ts";
 import { callTool } from "../src/mcp/tools.ts";
 import { personRow } from "../src/people.ts";
+import { buildSnapshot } from "../src/snapshot.ts";
 import { importRepo, taskDisplayTitle, taskRow } from "../src/tasks.ts";
 import { AGENT, POLICY, REAL_ROOT, makeEnv } from "./helpers.ts";
 
@@ -111,6 +112,13 @@ describe("follow-up auto tasks (ADR 0033)", () => {
     expect(all(env.ctx.db, "SELECT id FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject LIKE 'LEAD-auto-FND-000004-%'")).toHaveLength(1);
 
     const t = taskRow(env.ctx, rows[0]!.id)!;
+    const live = buildSnapshot(env.ctx).tasks.find((task) => task.id === t.id);
+    expect(live).toMatchObject({
+      kind: "lead-research", min_tier: "T1", subject: "LEAD-auto-FND-000004-1", title: "Follow-up: LEAD-auto-FND-000004-1",
+    });
+    expect(live?.skill_track ?? "general").toBe(t.skill_track);
+    expect(live?.priority ?? 0).toBe(t.priority);
+    expect(live).not.toHaveProperty("scope");
     const cap = { tracks: [], tools: [] };
     const person = (id: number) => ({ id, login: `u${id}`, tier: "T1", tier_inputs: "{}", capability: "{}" }) as never;
     expect(eligibleFor(env.ctx, person(ASKER), t, cap, { probation: false, conflicted: false })).toEqual({ ok: false, reason: "independence:own-question" });

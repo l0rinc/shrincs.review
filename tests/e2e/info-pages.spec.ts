@@ -32,6 +32,7 @@ test.describe("about: one page", () => {
     await expect(page.locator("[data-sponsorship]")).toBeVisible();
     await expect(page.locator("[data-conflicts]")).toBeVisible();
     await expect(page.locator("[data-quorum-table]")).toBeVisible();
+    await expect(page.locator("[data-rule-summary] [data-open-tiers]")).toContainText("including escalation slots");
     await expect(page.locator("[data-decisions]")).toBeVisible();
     await expect(page.locator("[data-license-matrix]")).toBeVisible();
 

@@ -30,6 +30,7 @@
 
   /* Numbers are the shared .num cells. A zero steps back. */
   .bd-table .bd-zero { color: var(--color-muted); }
+  .bd-table tr:target { outline: 2px solid var(--color-accent); outline-offset: -2px; }
   /* The title column keeps a readable width when the table scrolls sideways. */
   .bd-table .bd-wide { min-width: 18rem; }
   /* A login is one word: it never breaks inside a table. */

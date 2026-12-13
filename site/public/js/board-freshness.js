@@ -29,8 +29,8 @@
 
   function updateRow(row, task) {
     const { active, slots, fulfilled, holders, state } = task;
-    const occupancy = slots === 0 ? `${active} leased, no slot limit` : `${active} of ${plural(slots, "slot")} leased`;
-    row.querySelector("[data-slots]").textContent = occupancy + fulfilledText(fulfilled);
+    const occupancy = slots === 0 ? `${active} leased` : `${active} of ${plural(slots, "slot")} leased`;
+    row.querySelector("[data-slots]").textContent = occupancy + fulfilledText(fulfilled) + (slots === 0 ? ", no slot limit" : "");
     row.querySelector("[data-state-change]").textContent = state === row.dataset.group ? "" : ` · Now ${state.replaceAll("-", " ")}`;
 
     const names = row.querySelector("[data-holders]");
@@ -48,6 +48,33 @@
     }
     if (holders.length < active) names.append(holders.length ? ", others" : "unlisted contributor");
     if (!active && !overview) names.append("Nobody");
+  }
+
+  // Same groups as boardTotals at build time. A missing row has no reported occupancy.
+  function liveTotals(ids, tasks, local) {
+    let active = 0, capacity = 0, unlimited = 0, unlimitedLeases = 0, fulfilled = 0, missing = 0;
+    for (const id of ids) {
+      const task = tasks.get(id);
+      if (!task) {
+        if (!local.has(id)) throw Error("Incomplete board snapshot");
+        missing++;
+        continue;
+      }
+      if (task.slots === 0) {
+        unlimited++;
+        unlimitedLeases += task.active;
+      } else {
+        active += task.active;
+        capacity += task.slots;
+      }
+      fulfilled += task.fulfilled;
+    }
+    const parts = [plural(ids.length, "task")];
+    if (capacity) parts.push(`${active} of ${plural(capacity, "slot")} leased`);
+    if (unlimited) parts.push(`${plural(unlimitedLeases, "lease")} on ${plural(unlimited, "task")} with no slot limit`);
+    if (fulfilled) parts.push(`${fulfilled} fulfilled`);
+    if (missing) parts.push(missing === ids.length ? "lease data unavailable" : `no lease data for ${plural(missing, "task")}`);
+    return parts.join(" · ");
   }
 
   async function refreshSlots() {
@@ -72,20 +99,12 @@
     const local = overview ? new Map(JSON.parse(summary.dataset.localSlots)) :
       new Map(rows.filter((r) => r.hasAttribute("data-local-slots")).map((r) => [r.dataset.task, Number(r.dataset.localSlots)]));
     const ids = overview ? [...summary.dataset.liveTasks.split(" ").filter(Boolean), ...local.keys()] : rows.map((r) => r.dataset.task);
-    let active = 0, capacity = 0, fulfilled = 0;
-    for (const id of ids) {
-      const task = tasks.get(id);
-      if (!task && !local.has(id)) throw Error("Incomplete board snapshot");
-      active += task?.active ?? 0;
-      capacity += task?.slots ?? local.get(id);
-      fulfilled += task?.fulfilled ?? 0;
-    }
+    const totals = liveTotals(ids, tasks, local);
     for (const row of rows) {
       const task = tasks.get(row.dataset.task);
       if (task) updateRow(row, task);
     }
-    summary.textContent = plural(ids.length, "task") + (ids.length ? ` · ${active} of ${plural(capacity, "slot")} leased` : "") +
-      (fulfilled ? ` · ${fulfilled} fulfilled` : "");
+    summary.textContent = totals;
     lastUpdate = at;
     const time = document.createElement("time");
     time.dateTime = new Date(at).toISOString();

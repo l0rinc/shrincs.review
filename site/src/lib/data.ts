@@ -5,14 +5,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
+  UNSOLICITED_TASK, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
   type ApiSnapshot, type DerivedLead, type CommonFrontMatter, type DeriveContext, type DerivedGraveyardEntry, type FindingBundle,
   type FindingOutcome, type FindingState, type Link, type NodeStatus, type Policy, type RecordFile, type RepoContent,
   type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotQuestion, type SnapshotTaskLive, type TaskFrontMatter,
   type TaskState, type Tier,
 } from "@shrincs/checker";
 import { API_SNAPSHOT, CONTENT_ROOT, REPO_ROOT, config } from "./config.ts";
-import { liveTaskRow } from "./board.ts";
+import { followUpTaskIndex, liveTaskRow } from "./board.ts";
 import { subjectsOf, type SubjectKey } from "./subject.ts";
 
 // ---------------------------------------------------------------- raw inputs
@@ -29,6 +29,7 @@ export const snapshot: ApiSnapshot = loadSnapshot();
 /** True when the build ran without a real API snapshot (pages say so instead of showing zeros as facts). */
 export const snapshotMissing = !API_SNAPSHOT;
 export const snapshotTime = snapshot.generated_at;
+const liveById = new Map<string, SnapshotTaskLive>(snapshot.tasks.map((t) => [t.id, t]));
 export const repo: RepoContent = loadRepo(CONTENT_ROOT);
 export const policy: Policy = loadPolicy(REPO_ROOT);
 const NOW = new Date(snapshotMissing ? Date.now() : Date.parse(snapshot.generated_at) || Date.now());
@@ -317,6 +318,7 @@ export const followUps: DerivedLead[] = (() => {
 /** Follow-ups not yet promoted or dropped through triage: the swarm's open questions. */
 export const openFollowUps: DerivedLead[] = followUps.filter((f) => f.state === "proposed");
 for (const f of followUps) touchAuthors(f.credited);
+export const followUpTasks = followUpTaskIndex(snapshot.tasks);
 
 // ---------------------------------------------------------------- implementer entries (ADR 0025)
 
@@ -369,7 +371,8 @@ export const implementerFocus = implementerEntries
   .map((e) => {
     const text = envelopeText(e.body) ?? "";
     const cut = text.indexOf("\n\n");
-    return { entry: e, title: cut >= 0 ? text.slice(0, cut) : text, question: cut >= 0 ? text.slice(cut + 2) : "", state: (e.round_task ? "open" : "proposed") as "open" | "proposed", task: e.round_task ?? null };
+    const state = e.round_task ? liveById.get(e.round_task)?.state ?? "unknown" : "proposed";
+    return { entry: e, title: cut >= 0 ? text.slice(0, cut) : text, question: cut >= 0 ? text.slice(cut + 2) : "", state, task: e.round_task ?? null };
   });
 
 // ---------------------------------------------------------------- questions put to the swarm (ADR 0039)
@@ -392,13 +395,26 @@ export const askedByTask = new Map(askedQuestions.filter((x) => x.q.task).map((x
 export const findingsOfQuestion = (task: string | null): string[] =>
   task ? repo.findings.filter((b) => b.finding.data.task === task).map((b) => b.finding.data.id).sort() : [];
 
+// Board entries without a task file can still link back to the question or proposal that opened them.
+export const taskSources = new Map<string, string>();
+// Some snapshots include the follow-up ID as the generated task's subject. Ref keeps an unknown ID as text.
+for (const t of snapshot.tasks) {
+  if ("subject" in t && typeof t.subject === "string" && t.subject.startsWith("LEAD-auto-")) taskSources.set(t.id, t.subject);
+}
+for (const { q } of askedQuestions) if (q.task) taskSources.set(q.task, q.id);
+for (const { task, entry } of implementerFocus) if (task) taskSources.set(task, entry.id);
+
 /** Canonical page for an ID, or null when it has none on this site. */
 export function hrefFor(id: string): string | null {
+  if (/^ASK-\d+$/.test(id) && askedQuestions.some(({ q }) => q.id === id)) return `/questions/#${id}`;
+  if (/^IMN-\d+$/.test(id) && implementerFocus.some(({ entry }) => entry.id === id)) return `/leads/#${id}`;
   if (id.startsWith("LEAD-auto-")) return followUps.some((f) => f.id === id) ? `/leads/${id}/` : null;
   if (/^FND-\d+$/.test(id)) return findings.some((f) => f.id === id) ? `/findings/${id}/` : null;
   if (id.startsWith("LEAD-") && nodeIndex.has(id)) return `/leads/${id}/`;
   if (/^u\d+$/.test(id)) return personHref(Number(id.slice(1)));
   if (nodeIndex.has(id)) return `/node/${id}/`;
+  // The full table includes API-only tasks in every state, even below the card limit.
+  if ((id === UNSOLICITED_TASK || /^TASK-\d+$/.test(id)) && liveById.has(id)) return `/board/all/#${id}`;
   if (notices.some((n) => n.id === id)) return `/notices/${id}/`;
   return null;
 }
@@ -484,7 +500,6 @@ export interface TaskRow {
   data?: TaskFrontMatter;
 }
 
-const liveById = new Map<string, SnapshotTaskLive>(snapshot.tasks.map((t) => [t.id, t]));
 function localTaskState(t: TaskFrontMatter): TaskState {
   if (t.retired) return "retired";
   if (t.paused) return "paused";

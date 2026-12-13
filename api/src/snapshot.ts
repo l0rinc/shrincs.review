@@ -167,6 +167,7 @@ export function buildSnapshot(ctx: Ctx, auditTailSize = 500, opts: { allTasks?: 
         ...(p.skill_track !== "general" && { skill_track: p.skill_track }),
         ...(p.targets.length > 0 && { targets: p.targets }),
         ...(p.priority !== 0 && { priority: p.priority }),
+        ...(p.kind === "lead-research" && p.subject?.startsWith("LEAD-auto-") && { subject: p.subject }),
       }),
     })),
     leases: snapshotLeases(ctx, "state = 'active' OR ended_at >= '" + iso(new Date(ctx.now().getTime() - 7 * 86_400_000)) + "'"),

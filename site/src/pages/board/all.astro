@@ -1,0 +1,19 @@
+---
+import Base from "../../layouts/Base.astro";
+import BoardView from "../../components/BoardView.astro";
+import BoardFreshness from "../../components/board/BoardFreshness.astro";
+import { tasks } from "../../lib/data.ts";
+import { boardTotals } from "../../lib/board.ts";
+const totals = boardTotals(tasks);
+---
+<Base title="All tasks" scripts={["/js/board-freshness.js"]}>
+  <div class="page-head">
+    <h1>All tasks</h1>
+    <p class="list-count" data-board-count>{totals}</p>
+    <BoardFreshness tasks />
+    <p class="note">This table includes tasks created by the API. A link to a row keeps working when the task changes state.</p>
+  </div>
+  {tasks.length === 0
+    ? <p class="empty" data-board-empty>No tasks yet.</p>
+    : <BoardView rows={tasks} facet="all" label="All tasks" />}
+</Base>

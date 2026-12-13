@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, javaScriptEnabled }) => {
   }));
 });
 
-for (const path of ["/board/", "/board/state/open/"]) {
+for (const path of ["/board/", "/board/state/open/", "/board/all/"]) {
   test(`updates slot totals, names and changed state without moving the reader on ${path}`, async ({ page }) => {
     let request = 0;
     await page.route("**/api/v1/board", (route) => {
@@ -44,6 +44,19 @@ for (const path of ["/board/", "/board/state/open/"]) {
     await expect(row.locator('a[href="/node/TASK-000001/"]')).toBeFocused();
   });
 }
+
+test("refresh counts leases on unlimited tasks separately from finite capacity", async ({ page }) => {
+  const mixed = tasks.map((t, i) => i === 0 ? { ...t, slots: 0 } : t);
+  await page.route("**/api/v1/board", (route) => route.fulfill({
+    json: { schema: "shrincs-board/1", generated_at: new Date(now), tasks: mixed },
+  }));
+  await page.goto("/board/");
+  await expect(page.locator("[data-slot-update]")).toContainText("12:01 UTC");
+  await expect(page.locator("[data-board-count]")).toHaveText(
+    "5 tasks · 0 of 3 slots leased · 1 lease on 1 task with no slot limit · 2 fulfilled · no lease data for 2 tasks",
+  );
+  await expect(page.locator('[data-task="TASK-000001"] [data-slots]')).toHaveText("1 leased, 2 fulfilled, no slot limit");
+});
 
 test("leaderboard signals a newer publication without polling leases or reordering scores", async ({ page }) => {
   const requests: string[] = [];

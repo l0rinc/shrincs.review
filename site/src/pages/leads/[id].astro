@@ -11,7 +11,7 @@ import Ref from "../../components/Ref.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import Time from "../../components/Time.astro";
 import UntrustedText from "../../components/UntrustedText.astro";
-import { followUps, nodeIndex, repo, type NodeEntry } from "../../lib/data.ts";
+import { followUps, followUpTasks, nodeIndex, repo, type NodeEntry } from "../../lib/data.ts";
 
 type Props = { node: NodeEntry; followUp?: undefined } | { node?: undefined; followUp: DerivedLead };
 export const getStaticPaths = (() => [
@@ -51,14 +51,18 @@ const found = lead?.resulting_findings ?? [];
       </header>
       <dl class="record-fields" data-record-fields>
         <div><dt>State</dt><dd><StateLabel state={followUp.state} />{followUp.promoted_to && <> promoted as <Ref id={followUp.promoted_to} /></>}</dd></div>
+        {followUpTasks.get(followUp.id)?.map((task) => (
+          <div data-follow-up-task={task.id}><dt>Research task</dt><dd><Ref id={task.id} /> <StateLabel state={task.state} prefix="Task state" /></dd></div>
+        ))}
         <div><dt>Raised in</dt><dd><Ref id={followUp.source} /></dd></div>
         <div><dt>Suggested by</dt><dd>{followUp.credited.map((p, i) => <>{i > 0 && ", "}<Person id={p} /></>)}</dd></div>
         <div><dt>Raised</dt><dd><Time iso={followUp.created} /></dd></div>
         <div><dt>Suggested task kind</dt><dd><code>{followUp.suggested_kind}</code></dd></div>
         {followUp.severity_guess && <div><dt>Severity guess</dt><dd>{followUp.severity_guess}</dd></div>}
       </dl>
-      <p class="note">This is a proposed lead derived from a merged deliverable. It is not a task: triage promotes it (or drops it) with a <code>LEAD-</code> file.
-        Raising it earns nothing; on import it becomes an open lead-research task for others, and the asker earns a small credit only when someone else's finding from it is accepted (ADR 0033).</p>
+      <p class="note">This question came from a merged deliverable. When automatic task creation is enabled, the Task API can
+        create a <code>lead-research</code> task before triage promotes or drops the lead. <a href="/board/#board-fu-h">How to look up the task</a>.
+        Raising it earns nothing on its own. The askers share a small credit if someone else's finding from the task is accepted (ADR 0033).</p>
       <section aria-labelledby="fu-title-h">
         <h2 id="fu-title-h">Title</h2>
         <UntrustedText plain text={followUp.title} objectId={followUp.id} authorId={followUp.credited[0] ?? null} />
