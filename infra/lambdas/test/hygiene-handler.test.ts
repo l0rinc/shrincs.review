@@ -157,6 +157,18 @@ describe("hygiene handler", () => {
     expect(calls.closed).toEqual([]);
     expect(calls.labels[0]).toMatchObject({ add: ["hygiene:lease-unverified"] });
     expect(r.intake).toEqual([]);
+    const check = calls.checks[0] as { conclusion: string; output: { summary: string } };
+    expect(check.conclusion).toBe("failure");
+    expect(check.output.summary).toContain("reasons: lease-unverified\n");
+    expect(check.output.summary).not.toContain("paths.kind");
+  });
+  it("records checks as passing when only lease verification is unavailable (issue 3913)", async () => {
+    const { deps, calls } = fake({ api: { verifyLease: async () => { throw new Error("504"); } } });
+    await handleHygiene(ev(), deps);
+    expect(calls.checks[0]).toMatchObject({ conclusion: "failure" });
+    expect((calls.checks[0] as { output: { summary: string } }).output.summary).toContain("reasons: lease-unverified\n");
+    expect((calls.checks[0] as { output: { summary: string } }).output.summary).not.toContain("paths.kind");
+    expect(calls.events).toEqual([expect.objectContaining({ type: "pr.opened", pr: 5, checks: "passing" })]);
   });
   it("fails a blank-body PR with no-form and leaves it open for the author to fill in (REQ-721, issue 1181)", async () => {
     const { deps, calls } = fake({ pr: { body: null } });

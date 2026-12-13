@@ -110,6 +110,38 @@ describe("shrincs-gate", () => {
     expect(d.close).toBeNull();
     expect(d.labels.add).toContain("hygiene:lease-unverified");
     expect(d.intake).toBeNull();
+    expect(d.conclusion).toBe("success"); // A known kind still goes through the ordinary path checks.
+    expect(d.reasons).toEqual(["ok", "lease-unverified"]);
+  });
+  it("does not emit paths.kind when lease verification is unavailable (issue 3913)", () => {
+    const grvMsg = "TASK-003414 lead-research: null result\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-003414\nSigned-off-by: A <a@users.noreply.github.com>\n";
+    const deliverable = base({
+      pr: { ...base().pr, branch: "t/TASK-003414/004249", title: "TASK-003414 lead-research: null result" },
+      commits: [{ sha: "c".repeat(40), message: grvMsg }],
+      files: [{ path: "graveyard/GRV-002201.md", status: "added", bytes: 500 }],
+      contents: { "graveyard/GRV-002201.md": "A plain null result." },
+      lease: { status: "unreachable" },
+    });
+    const d = evaluateGate(deliverable, policy);
+    expect(d.close).toBeNull();
+    expect(d.conclusion).toBe("failure");
+    expect(d.reasons).toEqual(["lease-unverified"]);
+    expect(d.issues).toEqual([]);
+    expect(d.labels.add).toContain("hygiene:lease-unverified");
+    // Real errors alongside an unreachable Task API are still reported.
+    const badTrailers = evaluateGate({ ...deliverable, commits: [{ sha: "c".repeat(40), message: "no trailers" }] }, policy);
+    expect(badTrailers.reasons).toEqual(expect.arrayContaining(["trailers", "lease-unverified"]));
+    expect(badTrailers.reasons).not.toContain("paths");
+    const incomplete = evaluateGate({ ...deliverable, filesIncomplete: true }, policy);
+    expect(incomplete.issues).toContainEqual({ path: "files", rule: "paths.incomplete" });
+    expect(incomplete.reasons).toContain("paths");
+    const group = evaluateGate({ ...deliverable, event: "merge_group" }, policy);
+    expect(group.conclusion).toBe("failure");
+    expect(group.reasons).toEqual(["lease-unverified"]);
+    // A missing or invalid lease without API unavailability still reports paths.kind when task_kind is unknown.
+    const invalid = evaluateGate({ ...deliverable, lease: { status: "none" } }, policy);
+    expect(invalid.reasons).toEqual(expect.arrayContaining(["paths", "no-lease"]));
+    expect(invalid.issues).toContainEqual({ path: "files", rule: "paths.kind" });
   });
   it("fails over the open-PR limit but never closes the PR for it (T1 = 50 in the launch phase, ADR 0037; owner decision 2026-12-12)", () => {
     const limit = policy.tiers.tiers.T1!.open_prs;
@@ -345,7 +377,9 @@ describe("shrincs-gate: review branches", () => {
     const d = evaluateGate(review({ lease: { status: "unreachable" } }), policy);
     expect(d.close).toBeNull();
     expect(d.labels.add).toContain("hygiene:lease-unverified");
-    expect(d.conclusion).toBe("failure"); // the lease kind is unknown, so the path rule cannot be applied
+    expect(d.conclusion).toBe("failure");
+    expect(d.reasons).toEqual(["lease-unverified"]);
+    expect(d.issues).toEqual([]);
   });
 });
 

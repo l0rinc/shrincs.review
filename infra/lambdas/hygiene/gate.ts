@@ -155,8 +155,13 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     },
     policy,
   );
+  // A failed lookup can leave the checker without a task kind (issue 3913). Hold the gate until
+  // reconciliation can check the paths. All other diagnostics, including tree errors, still apply.
+  const waitingForKind = !r.platform && input.lease.status === "unreachable" && input.lease.task_kind === undefined
+    && r.issues.some((i) => i.path === "files" && i.rule === "paths.kind");
+  const prIssues = waitingForKind ? r.issues.filter((i) => !(i.path === "files" && i.rule === "paths.kind")) : r.issues;
   // ADR 0016: at most `follow_ups.per_pr` follow-up questions across the PR's changed records.
-  const errors = [...r.issues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
+  const errors = [...prIssues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
   const kind = r.branch?.kind;
@@ -240,7 +245,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   else remove.add("hygiene:content-flag");
 
   const failing = [...reasons].filter((x) => x !== "lease-unverified");
-  const conclusion = failing.length === 0 ? "success" : "failure";
+  const conclusion = failing.length === 0 && !waitingForKind ? "success" : "failure";
 
   // submission-gate for findings (REQ-1211, 03 §2.3 A): T1+, valid lease owning the ID, lint clean.
   let intake: GateDecision["intake"] = null;
