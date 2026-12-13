@@ -2,7 +2,7 @@
 // release, expiry sweep, submissions and ID reservation. Every mutation runs in BEGIN IMMEDIATE with its audit entry.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_SUBAGENTS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@shrincs/checker";
+import { GENERATED_TASK_ID_FLOOR, MAX_SUBAGENTS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@shrincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
@@ -975,6 +975,10 @@ export function reserveIds(ctx: Ctx, person: number, body: Record<string, unknow
       leaseId = l.id;
     } else if (typeof body.lease === "string") {
       leaseId = holderLease(ctx, person, body.lease).id;
+    }
+    if (prefix === "TASK") {
+      const next = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = 'TASK'")?.next ?? 1;
+      if (next + count - 1 > GENERATED_TASK_ID_FLOOR) throw new ApiError("limit-reached", "task-id-range-exhausted");
     }
     const ids: string[] = [];
     const now = iso(ctx.now());

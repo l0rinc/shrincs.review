@@ -58,6 +58,40 @@ describe("task ID ranges", () => {
     expect(generated(env, "SPC-c3").id).toBe(`TASK-${GENERATED_TASK_ID_FLOOR + 154}`); // continues after the IDs already issued
   });
 
+  it("repairs the exact legacy boundary before an endpoint reservation", async () => {
+    const env = makeEnv({ root: CONTENT });
+    run(env.ctx.db, "UPDATE counters SET next = ? WHERE prefix = 'TASK'", GENERATED_TASK_ID_FLOOR + 1);
+    importRepo(env.ctx, "legacy-boundary", "system:import", withNodes);
+    const token = await env.signIn(7101, "boundary-reserver", { ageDays: 4000, contributions: 500 });
+    const res = (await (await env.req("POST", "/api/v1/ids/reserve", { token, body: { prefix: "TASK" } })).json()) as { ids: string[] };
+    const top = Math.max(...base.tasks.map((t) => Number(String(t.data.id).slice(5))));
+    expect(res.ids).toEqual([`TASK-${String(top + 1).padStart(6, "0")}`]);
+  });
+
+  it("allows the last repository-range ID, then fails without advancing or inserting", async () => {
+    const env = makeEnv({ root: CONTENT });
+    run(env.ctx.db, "UPDATE counters SET next = ? WHERE prefix = 'TASK'", GENERATED_TASK_ID_FLOOR);
+    const token = await env.signIn(7102, "last-reserver", { ageDays: 4000, contributions: 500 });
+    const first = (await (await env.req("POST", "/api/v1/ids/reserve", { token, body: { prefix: "TASK" } })).json()) as { ids: string[] };
+    expect(first.ids).toEqual(["TASK-900000"]);
+    // A real reservation of the last ID must survive the same import that repairs a legacy counter.
+    importRepo(env.ctx, "exhausted", "system:import", withNodes);
+    const second = (await (await env.req("POST", "/api/v1/ids/reserve", { token, body: { prefix: "TASK" } })).json()) as Record<string, unknown>;
+    expect(second).toMatchObject({ error: "limit-reached", reason: "task-id-range-exhausted" });
+    expect(get<{ next: number }>(env.ctx.db, "SELECT next FROM counters WHERE prefix = 'TASK'")?.next).toBe(GENERATED_TASK_ID_FLOOR + 1);
+    expect(all<{ id: string }>(env.ctx.db, "SELECT id FROM lease_ids WHERE prefix = 'TASK'").map((r) => r.id)).toEqual(["TASK-900000"]);
+  });
+
+  it("rejects a batch crossing the repository ceiling atomically", async () => {
+    const env = makeEnv({ root: CONTENT });
+    run(env.ctx.db, "UPDATE counters SET next = ? WHERE prefix = 'TASK'", GENERATED_TASK_ID_FLOOR);
+    const token = await env.signIn(7103, "batch-reserver", { ageDays: 4000, contributions: 500 });
+    const res = (await (await env.req("POST", "/api/v1/ids/reserve", { token, body: { prefix: "TASK", count: 2 } })).json()) as Record<string, unknown>;
+    expect(res).toMatchObject({ error: "limit-reached", reason: "task-id-range-exhausted" });
+    expect(get<{ next: number }>(env.ctx.db, "SELECT next FROM counters WHERE prefix = 'TASK'")?.next).toBe(GENERATED_TASK_ID_FLOOR);
+    expect(all(env.ctx.db, "SELECT id FROM lease_ids WHERE prefix = 'TASK'")).toEqual([]);
+  });
+
   it("the validator rejects a repo task file in the generated range", () => {
     const policy = loadPolicy(REAL_ROOT);
     const at = (n: number) => validateContent({ ...base, tasks: [...base.tasks, repoTask(`TASK-${n}`)] }, policy).filter((i) => i.rule === "task.id-range");

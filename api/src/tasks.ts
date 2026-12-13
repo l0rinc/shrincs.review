@@ -132,7 +132,7 @@ function repairTaskCounters(ctx: Ctx): void {
   const topGenerated = Math.max(0, ...used.filter((n) => n > GENERATED_TASK_ID_FLOOR));
   if (topGenerated > 0) bumpCounter(ctx, GENERATED_COUNTER, topGenerated);
   const next = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = 'TASK'")?.next;
-  if (next !== undefined && next - 1 > GENERATED_TASK_ID_FLOOR) {
+  if (next !== undefined && next > GENERATED_TASK_ID_FLOOR) {
     bumpCounter(ctx, GENERATED_COUNTER, next - 1);
     run(ctx.db, "UPDATE counters SET next = ? WHERE prefix = 'TASK'", Math.max(0, ...used.filter((n) => n <= GENERATED_TASK_ID_FLOOR)) + 1);
   }
