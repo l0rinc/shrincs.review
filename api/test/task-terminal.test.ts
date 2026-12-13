@@ -5,6 +5,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRepo, type CommonFrontMatter, type GraveyardFrontMatter, type RecordFile, type RepoContent, type ReviewFrontMatter } from "@shrincs/checker";
+import { bundle, findingData } from "../../checker/test/fixtures.ts";
 import { allAudit } from "../src/audit.ts";
 import { clearDesignation } from "../src/autoreview.ts";
 import { publicBoard } from "../src/board.ts";
@@ -12,7 +13,8 @@ import type { Ctx } from "../src/context.ts";
 import { all, get, run } from "../src/db.ts";
 import { queueSnapshot } from "../src/internal.ts";
 import { buildSnapshot } from "../src/snapshot.ts";
-import { SUBJECT_DECIDED, importRepo, liveState, mergedSlots, taskPublic, taskRow, type TaskRow } from "../src/tasks.ts";
+import { ROUND_SUPERSEDED, SUBJECT_DECIDED, importRepo, liveState, mergedSlots, taskPublic, taskRow, type TaskRow } from "../src/tasks.ts";
+import { reassign } from "../src/ops.ts";
 import { HOUR } from "../src/util.ts";
 import { AGENT, MIN, POLICY, REAL_ROOT, makeEnv, type TestEnv } from "./helpers.ts";
 
@@ -135,9 +137,9 @@ const front = (id: string, type: string, authors: number[], extra: Record<string
 const con = (slug: string): RecordFile<CommonFrontMatter> => ({ path: `graph/concepts/CON-${slug}.md`, body: "", data: front(`CON-${slug}`, "concept", [A], { links: [] }) as unknown as CommonFrontMatter });
 const grv = (n: number): RecordFile<GraveyardFrontMatter> => ({ path: `graveyard/GRV-00090${n}.md`, body: "", data: front(`GRV-00090${n}`, "graveyard", [A], { kind: "null-result" }) as unknown as GraveyardFrontMatter });
 let revSeq = 910000;
-const review = (subject: string, reviewer: number, verdict = "valid"): RecordFile<ReviewFrontMatter> => {
+const review = (subject: string, reviewer: number, verdict = "valid", extra: Partial<ReviewFrontMatter> = {}): RecordFile<ReviewFrontMatter> => {
   const id = `REV-${++revSeq}`;
-  return { path: `reviews/${id}.md`, body: "", data: { ...front(id, "review", [reviewer], { created: "2026-12-05", updated: "2026-12-05" }), subject, subject_blob_sha: "a".repeat(40), review_round: 1, lease: "LSE-000001", verdict, reproduction: "not-applicable", reviewer_confidence: 0.9 } as unknown as ReviewFrontMatter };
+  return { path: `reviews/${id}.md`, body: "", data: { ...front(id, "review", [reviewer], { created: "2026-12-05", updated: "2026-12-05" }), subject, subject_blob_sha: "a".repeat(40), review_round: 1, lease: "LSE-000001", verdict, reproduction: "not-applicable", reviewer_confidence: 0.9, ...extra } as unknown as ReviewFrontMatter };
 };
 const withObjects = (extra: { nodes?: RecordFile<CommonFrontMatter>[]; reviews?: RecordFile<ReviewFrontMatter>[]; graveyard?: RecordFile<GraveyardFrontMatter>[] }): RepoContent =>
   ({ ...base, nodes: [...base.nodes, ...(extra.nodes ?? [])], reviews: [...base.reviews, ...(extra.reviews ?? [])], graveyard: [...base.graveyard, ...(extra.graveyard ?? [])] });
@@ -285,5 +287,101 @@ describe("(b) review tasks close when their subject is decided", () => {
     importRepo(env.ctx, "r2", "system:import", repo);
     expect(taskRow(env.ctx, t.id)?.base_state).toBe("done");
     expect(taskRow(env.ctx, "TASK-999001")?.base_state).toBe("open");
+  });
+
+  it("closes superseded earlier-round finding-review and escalation tasks when a finding advances rounds and keeps them closed on reassign (issue 1563)", async () => {
+    const env = makeEnv({ root: CONTENT });
+    const fid = "FND-000950";
+    const finding: RecordFile<any> = {
+      path: `findings/${fid}/finding.md`, body: "claim details",
+      data: { ...front(fid, "finding", [A], { baseline: "R1" }), task: "TASK-000001", finding_type: "sec", claimed_severity: "low", claim: "claim", targets: ["SPC-x"], pins: [] },
+    };
+    const r1Review: RecordFile<ReviewFrontMatter> = {
+      path: `findings/${fid}/reviews/REV-920001.md`, body: "",
+      data: { ...front("REV-920001", "review", [R1], { created: "2026-12-05", updated: "2026-12-05" }), subject: fid, subject_blob_sha: "a".repeat(40), review_round: 1, lease: "LSE-000001", verdict: "valid", reproduction: "not-applicable", reviewer_confidence: 0.9 } as unknown as ReviewFrontMatter,
+    };
+    const r2Review: RecordFile<ReviewFrontMatter> = {
+      path: `findings/${fid}/reviews/REV-920002.md`, body: "",
+      data: { ...front("REV-920002", "review", [R2], { created: "2026-12-06", updated: "2026-12-06" }), subject: fid, subject_blob_sha: "b".repeat(40), review_round: 2, lease: "LSE-000002", verdict: "valid", reproduction: "not-applicable", reviewer_confidence: 0.9 } as unknown as ReviewFrontMatter,
+    };
+    const withFinding = (reviewRound: number, reviews: RecordFile<ReviewFrontMatter>[]): RepoContent => ({
+      ...base,
+      findings: [...base.findings, { dir: `findings/${fid}`, finding: { ...finding, data: { ...finding.data, review_round: reviewRound } }, reviews, decisions: [], evidence: [] }],
+    });
+
+    // Round 1: synthetic finding-review task opens.
+    importRepo(env.ctx, "round-1", "system:import", withFinding(1, [r1Review]));
+    const round1Task = get<TaskRow>(env.ctx.db, "SELECT * FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = 1", fid)!;
+    expect(round1Task.base_state).toBe("open");
+    // Add an open round-1 escalation task and a #second-look task to verify exact scoping.
+    run(env.ctx.db, `INSERT INTO tasks (id, kind, title, scope, skill_track, min_tier, slots, points_basis, base_state, synthetic, subject, subject_round, available_at, imported_at)
+      SELECT 'TASK-999010', kind, title, scope, skill_track, min_tier, slots, points_basis, 'open', 1, ?, 1, available_at, imported_at FROM tasks WHERE id = ?`, `${fid}#escalation`, round1Task.id);
+    run(env.ctx.db, `INSERT INTO tasks (id, kind, title, scope, skill_track, min_tier, slots, points_basis, base_state, synthetic, subject, subject_round, available_at, imported_at)
+      SELECT 'TASK-999011', kind, title, scope, skill_track, min_tier, slots, points_basis, 'open', 1, ?, 1, available_at, imported_at FROM tasks WHERE id = ?`, `${fid}#second-look`, round1Task.id);
+    // Record a released historical lease on the round-1 task.
+    run(env.ctx.db, `INSERT INTO leases (id, task, slot, holder, kind, agent, issued_at, last_heartbeat_at, expires_at, hard_deadline, state, release_reason, ended_at, last_checkpoint_at)
+      VALUES ('LSE-999001', ?, 1, ?, 'finding-review', '{}', '2026-12-05T00:00:00Z', '2026-12-05T00:00:00Z', '2026-12-05T01:00:00Z', '2026-12-05T02:00:00Z', 'released', 'other', '2026-12-05T00:30:00Z', '2026-12-05T00:00:00Z')`, round1Task.id, R1);
+
+    // Round 2: round-1 task and round-1 escalation close as round-superseded; round-2 opens; #second-look stays open.
+    importRepo(env.ctx, "round-2", "system:import", withFinding(2, [r1Review, r2Review]));
+    const round2Task = get<TaskRow>(env.ctx.db, "SELECT * FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = 2", fid)!;
+    expect(round2Task.base_state).toBe("open");
+    expect(taskRow(env.ctx, round1Task.id)?.base_state).toBe("done");
+    expect(taskRow(env.ctx, "TASK-999010")?.base_state).toBe("done");
+    expect(taskRow(env.ctx, "TASK-999011")?.base_state).toBe("open");
+    expect(stateAudit(env.ctx, round1Task.id)).toEqual([["open", "done", ROUND_SUPERSEDED]]);
+    expect(stateAudit(env.ctx, "TASK-999010")).toEqual([["open", "done", ROUND_SUPERSEDED]]);
+    // Historical lease stays intact and reassigning it never reopens the superseded round-1 task.
+    expect(get<{ state: string }>(env.ctx.db, "SELECT state FROM leases WHERE id = 'LSE-999001'")?.state).toBe("released");
+    reassign(env.ctx, "system:orchestrator", "LSE-999001", { reason: "slot freed" }, "r-reassign");
+    expect(taskRow(env.ctx, round1Task.id)?.base_state).toBe("done");
+    expect(state(env.ctx, round1Task.id)).toBe("done");
+    // The round-1 task is no longer offered by /leases/next; a new reviewer gets the round-2 task instead.
+    env.clock.advance(2 * MIN);
+    const reviewer = await contributor(env, 7199, "late-reviewer");
+    const nextRes = (await (await env.req("POST", "/api/v1/leases/next", { token: reviewer, body: { agent: AGENT, kinds: ["finding-review"] } })).json()) as { task?: { id: string; subject?: string } };
+    expect(nextRes.task?.id).not.toBe(round1Task.id);
+    expect(taskPublic(env.ctx, taskRow(env.ctx, round1Task.id) as TaskRow).state).toBe("done");
+    expect(taskPublic(env.ctx, taskRow(env.ctx, round2Task.id) as TaskRow).state).toBe("open");
+  });
+});
+
+describe("finding amendments close superseded review rounds", () => {
+  it("closes the old round once, preserves its fulfilled leases and opens the amended round", () => {
+    const env = makeEnv({ root: CONTENT });
+    const finding = findingData("FND-000900", { authors: [A], claimed_severity: "medium", baseline: base.baselineCurrent });
+    const original = bundle(finding);
+    const roundOne = { ...base, findings: [...base.findings, original] };
+    importRepo(env.ctx, "r1", "system:import", roundOne);
+    const first = get<TaskRow>(env.ctx.db, "SELECT * FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = 1", finding.id)!;
+    expect(first.slots).toBe(4);
+    const at = env.ctx.now().toISOString();
+    for (let slot = 1; slot <= 3; slot++) {
+      run(env.ctx.db, `INSERT INTO leases (id, task, slot, holder, kind, agent, issued_at, last_heartbeat_at, expires_at, hard_deadline, state, ended_at, last_checkpoint_at)
+        VALUES (?,?,?,?, 'finding-review', ?, ?, ?, ?, ?, 'fulfilled', ?, ?)`, `LSE-00910${slot}`, first.id, slot, R1 + slot - 1, JSON.stringify(AGENT), at, at, at, at, at, at);
+    }
+    expect(state(env.ctx, first.id)).toBe("open");
+    expect(taskPublic(env.ctx, first)).toMatchObject({ state: "open", slots: 4, fulfilled: 3 });
+    const leasesBefore = all(env.ctx.db, "SELECT * FROM leases WHERE task = ? ORDER BY slot", first.id);
+    const amended = {
+      ...roundOne,
+      findings: roundOne.findings.map((b) => b === original ? {
+        ...b,
+        finding: { ...b.finding, data: { ...b.finding.data, claimed_severity: "low" as const, review_round: 2 } },
+        reviews: [review(finding.id, R1, "valid", { review_round: 2, severity_assessment: { level: "low", definition: "low" } })],
+      } : b),
+    };
+    importRepo(env.ctx, "r2", "system:import", amended);
+    expect(taskRow(env.ctx, first.id)?.base_state).toBe("done");
+    expect(all(env.ctx.db, "SELECT * FROM leases WHERE task = ? ORDER BY slot", first.id)).toEqual(leasesBefore);
+    const closure = allAudit(env.ctx.db).filter((e) => e.op === "task.state" && e.object === first.id);
+    expect(closure).toHaveLength(1);
+    expect(closure[0]).toMatchObject({ prior_state: "open", new_state: "done", reason: ROUND_SUPERSEDED, data: { current_round: 2 } });
+    const second = get<TaskRow>(env.ctx.db, "SELECT * FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = 2", finding.id)!;
+    expect(second).toMatchObject({ base_state: "open", subject_severity: "low" });
+    expect(second.id).not.toBe(first.id);
+    importRepo(env.ctx, "r3", "system:import", amended);
+    expect(allAudit(env.ctx.db).filter((e) => e.op === "task.state" && e.object === first.id)).toEqual(closure);
+    expect(taskRow(env.ctx, second.id)?.base_state).toBe("open");
   });
 });

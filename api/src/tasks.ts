@@ -435,6 +435,7 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
       out.reviews.filter((r) => r.counted).map((r) => ({ reviewer: r.reviewer, verdict: r.verdict })));
     const sev = f.claimed_severity as Severity;
     if (out.state === "in-review" || out.state === "reopened") {
+      closeSupersededRoundTasks(ctx, f.id, out.review_round, requestId, actor);
       n += ensureSynthetic(ctx, {
         kind: "finding-review", subject: f.id, round: out.review_round, title: `Review ${f.id} (round ${out.review_round})`,
         slots: (q.quorum[sev] ?? 2) + q.spare_review_slots, badgeSlots: badgeSlotAt(q, sev) ? 1 : 0,
@@ -442,6 +443,7 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
         targets: [f.id], baseline: f.baseline ?? repo.baselineCurrent, pins: pinIdsOf(f),
       }, requestId, actor) ? 1 : 0;
     } else if (out.state === "escalated-review" || out.state === "contested") {
+      closeSupersededRoundTasks(ctx, f.id, out.review_round, requestId, actor);
       n += ensureSynthetic(ctx, {
         kind: "finding-review", subject: `${f.id}${ESCALATION_SUFFIX}`, round: out.review_round, title: `Escalation review ${f.id} (round ${out.review_round})`,
         slots: q.escalation.extra_slots, badgeSlots: 0, minTier: q.escalation.slot_min_tier as Tier, track: "general",
@@ -515,9 +517,31 @@ function pinIdsOf(data: { pins?: unknown }): string[] {
 
 /** Audit reason of a review task the import closed because its subject no longer needs reviews. */
 export const SUBJECT_DECIDED = "subject-decided";
+/** Audit reason of a finding-review or escalation task closed because its finding advanced to a later round (issue 1563). */
+export const ROUND_SUPERSEDED = "round-superseded";
 const SUBJECT_UNDECIDED = "subject-undecided";
 /** The synthetic review kinds whose subject is a graph node, a deliverable or a graveyard record (round 1, subject = its ID). */
 const OBJECT_REVIEW_KINDS = "('object-review', 'statement-check')";
+
+/**
+ * Close open synthetic finding-review and escalation tasks from earlier rounds once a finding moves to a higher
+ * review round (issue 1563). Only `base_state` moves: historical leases and audit records stay untouched, and
+ * `#second-look` tasks are not matched.
+ */
+function closeSupersededRoundTasks(ctx: Ctx, findingId: string, currentRound: number, requestId: string, actor: string): void {
+  if (currentRound <= 1) return;
+  for (const t of all<{ id: string; subject_round: number }>(
+    ctx.db,
+    "SELECT id, subject_round FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject IN (?, ?) AND subject_round < ? AND base_state = 'open'",
+    findingId, `${findingId}${ESCALATION_SUFFIX}`, currentRound,
+  )) {
+    run(ctx.db, "UPDATE tasks SET base_state = 'done' WHERE id = ?", t.id);
+    appendAudit(ctx.db, {
+      at: iso(ctx.now()), actor, op: "task.state", object: t.id, prior_state: "open", new_state: "done",
+      request_id: requestId, reason: ROUND_SUPERSEDED, data: { subject: findingId, round: t.subject_round, current_round: currentRound },
+    });
+  }
+}
 
 /**
  * Close the open review task of a node or graveyard record that needs no more reviews, so its free slots are no
@@ -548,6 +572,11 @@ function reopenSubjectReviewTasks(ctx: Ctx, subject: string, requestId: string, 
 /** Whether the task's last recorded state change is the import closing it for a decided subject. */
 export function closedAsDecided(ctx: Ctx, taskId: string): boolean {
   return get<{ reason: string | null }>(ctx.db, "SELECT reason FROM audit WHERE object = ? AND op = 'task.state' ORDER BY seq DESC LIMIT 1", taskId)?.reason === SUBJECT_DECIDED;
+}
+
+/** Whether the task's last recorded state change is the import closing an earlier review round (issue 1563). */
+export function closedAsSuperseded(ctx: Ctx, taskId: string): boolean {
+  return get<{ reason: string | null }>(ctx.db, "SELECT reason FROM audit WHERE object = ? AND op = 'task.state' ORDER BY seq DESC LIMIT 1", taskId)?.reason === ROUND_SUPERSEDED;
 }
 
 /**
