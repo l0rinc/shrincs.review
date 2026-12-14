@@ -139,9 +139,13 @@ describe("host release", () => {
       let res: Response | null = null;
       // The extracted server imports the full repository before binding. Honor a longer
       // Vitest timeout on loaded hosts while keeping the normal 90 s startup budget.
-      const deadline = Date.now() + Math.max(90_000, task.timeout - 60_000);
-      while (!res && proc.exitCode === null && proc.signalCode === null && Date.now() < deadline) {
-        try { res = await fetch(`http://127.0.0.1:${port}/healthz`); } catch { await new Promise((r) => setTimeout(r, 250)); }
+      const startup = AbortSignal.timeout(Math.max(90_000, task.timeout - 60_000));
+      while (!res && proc.exitCode === null && proc.signalCode === null && !startup.aborted) {
+        try {
+          res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: startup });
+        } catch {
+          if (!startup.aborted) await new Promise((r) => setTimeout(r, 250));
+        }
       }
       expect(res?.status, `exit=${proc.exitCode ?? proc.signalCode ?? "running"}\n${logs}`).toBe(200);
       expect(await res!.json()).toEqual({ ok: true });
