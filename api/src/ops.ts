@@ -505,6 +505,10 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
     case "pr.merged": {
       const pr = num(ev.pr, "pr");
       return tx(ctx.db, () => {
+        // A close queued before a merge can arrive last. Keep the merge terminal for intake and leases too.
+        if (type === "pr.closed" && get<{ state: string }>(ctx.db, "SELECT state FROM prs WHERE pr = ?", pr)?.state === "merged") {
+          return { pr, recorded: false, state: "merged" };
+        }
         run(ctx.db, "UPDATE prs SET state = ?, failing_since = NULL, updated_at = ? WHERE pr = ?", type === "pr.merged" ? "merged" : "closed", now, pr);
         const row = get<{ id: string; state: string }>(ctx.db, "SELECT id, state FROM intake WHERE pr = ?", pr);
         if (row && row.state !== "redacted") {

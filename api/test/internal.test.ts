@@ -154,6 +154,40 @@ describe("reviewed-author-twice-in-30d follows the per-author cap (ADR 0032)", (
   });
 });
 
+describe("internal event delivery atomicity", () => {
+  it.each(["pr.closed", "pr.synchronized"] as const)("rolls back a failed %s delivery so its retry can clear attention", async (type) => {
+    const env = makeEnv();
+    const author = type === "pr.closed" ? 690 : 691;
+    const pr = type === "pr.closed" ? 86 : 87;
+    const token = await contributor(env, author, `atomic-${type}`);
+    await env.internal("/internal/events", { type: "pr.opened", pr, author, checks: "failing" });
+    const obligations = async () => {
+      const body = await (await env.req("GET", "/api/v1/me/attention", { token })).json() as {
+        blocking_obligations: { kind: string; object: string }[];
+      };
+      return body.blocking_obligations;
+    };
+    expect(await obligations()).toEqual([expect.objectContaining({ kind: "failing-pr", object: `PR#${pr}` })]);
+
+    env.ctx.db.exec(`CREATE TEMP TRIGGER fail_prs_update BEFORE UPDATE ON prs BEGIN SELECT RAISE(ABORT, 'injected pr update failure'); END`);
+    const event = { type, pr, author, ...(type === "pr.synchronized" ? { checks: "passing" } : {}) };
+    const delivery = `atomic-${type.replaceAll(".", "-")}`;
+    expect((await env.internal("/internal/events", event, { delivery })).status).toBe(503);
+    expect(env.ctx.db.prepare("SELECT 1 FROM deliveries WHERE id = ?").get(delivery)).toBeUndefined();
+    expect(env.ctx.db.prepare("SELECT state, failing_since FROM prs WHERE pr = ?").get(pr)).toMatchObject({ state: "open", failing_since: expect.any(String) });
+    expect(await obligations()).toEqual([expect.objectContaining({ kind: "failing-pr", object: `PR#${pr}` })]);
+
+    env.ctx.db.exec("DROP TRIGGER fail_prs_update");
+    const retry = await env.internal("/internal/events", event, { delivery });
+    expect(retry.status).toBe(200);
+    expect(env.ctx.db.prepare("SELECT state, failing_since FROM prs WHERE pr = ?").get(pr)).toEqual({
+      state: type === "pr.closed" ? "closed" : "open", failing_since: null,
+    });
+    expect(await obligations()).toEqual([]);
+    expect((await env.internal("/internal/events", event, { delivery })).status).toBe(409);
+  });
+});
+
 describe("pr.closed with lease_release", () => {
   it("releases the linked lease with the sweeper's reason code, idempotently", async () => {
     const env = makeEnv();

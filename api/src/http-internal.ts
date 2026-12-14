@@ -4,7 +4,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint as Endpoint, HttpApiGroup } from "effect/http-api";
 import { createSession } from "./auth.ts";
 import type { Ctx } from "./context.ts";
-import { get, run } from "./db.ts";
+import { get, run, tx } from "./db.ts";
 import {
   CurrentRequest, INTERNAL_BODY_LIMIT, PUBLIC_BODY_LIMIT, attemptSync, checkedOutput,
   finishRequest, jsonReply, parseJsonObject, readBody, type TaskRequest,
@@ -105,6 +105,14 @@ function makeInternal(ctx: Ctx) {
     events: Effect.gen(function* () {
       const { delivery, body } = yield* signedBody(INTERNAL_BODY_LIMIT);
       return yield* attemptSync(() => {
+        if (typeof body.type === "string" && body.type.startsWith("pr.")) {
+          // The delivery and the PR state must commit together. A failed update can be retried with the same ID.
+          return tx(ctx.db, () => {
+            recordDelivery(ctx, delivery);
+            const result = handleEvent(ctx, body, `delivery:${delivery}`);
+            return { reply: jsonReply(checkReceipt({ delivery, result })) };
+          }).reply;
+        }
         recordDelivery(ctx, delivery);
         // A duplicate must never release another request's claim. Include serialization in the retry boundary.
         try {

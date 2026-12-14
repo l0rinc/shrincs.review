@@ -110,6 +110,17 @@ describe("a missed pr.merged or pr.closed is recovered from GitHub", () => {
 });
 
 describe("a merged pull request stays merged", () => {
+  it("ignores a close delivered after the merge, even if a failing sync follows", async () => {
+    const env = makeEnv({ policy: LEGACY_POLICY });
+    const author = await contributor(env, 4305, "late-close");
+    await post(env, { type: "pr.opened", pr: 93, author: 4305, checks: "failing" });
+    await post(env, { type: "pr.merged", pr: 93 });
+    expect(await post(env, { type: "pr.closed", pr: 93 })).toEqual({ pr: 93, recorded: false, state: "merged" });
+    expect(await post(env, { type: "pr.synchronized", pr: 93, author: 4305, checks: "failing" })).toMatchObject({ recorded: false });
+    expect(prRow(env, 93)).toEqual({ state: "merged", failing_since: null });
+    expect(await failingPrs(env, author)).toEqual([]);
+  });
+
   it("a late pr.opened, pr.synchronized or pr.checks does not reopen it or mark it failing", async () => {
     const env = makeEnv({ policy: LEGACY_POLICY });
     const a = await contributor(env, 4304, "late");
