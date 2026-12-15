@@ -4,20 +4,35 @@
 /** How many rows each section of /findings/ shows before its "All N ... →" link (owner amendment 6). */
 export const SECTION_LIMIT = 10;
 
-/** "2026-12-10T11:00:00Z" -> "2026-12-10". A value that does not start with a date comes back unchanged. */
+// Date-only records start at midnight UTC. An offset or fractional second can reverse the order of two strings.
+function recordTime(value: string): number {
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : Number.NEGATIVE_INFINITY;
+}
+
+/** Show the same UTC day as the full timestamp. Leave a date-only record alone. */
 export function dateOnly(s: string): string {
   const m = /^\d{4}-\d{2}-\d{2}/.exec(s.trim());
-  return m ? m[0] : s;
+  if (!m) return s;
+  const value = s.trim();
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return m[0];
+  const at = recordTime(value);
+  return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : m[0];
+}
+
+/** Parse each time once. Equal instants keep their input order unless the page supplies a tie-breaker. */
+export function newestFirst<T>(items: readonly T[], when: (x: T) => string, tie?: (a: T, b: T) => number): T[] {
+  return items
+    .map((item) => ({ item, at: recordTime(when(item)) }))
+    .sort((a, b) => b.at - a.at || (tie?.(a.item, b.item) ?? 0))
+    .map(({ item }) => item);
 }
 
 /**
- * The newest `limit` items: by date, newest first, then by id, highest first. Dates are ISO strings (a date or a
- * timestamp), so they sort as text; items with no date go last.
+ * The newest `limit` items by instant, then by id, highest first. Undated items go last.
  */
 export function newest<T>(items: readonly T[], when: (x: T) => string, id: (x: T) => string, limit: number = SECTION_LIMIT): T[] {
-  return [...items]
-    .sort((a, b) => when(b).localeCompare(when(a)) || id(b).localeCompare(id(a)))
-    .slice(0, Math.max(0, limit));
+  return newestFirst(items, when, (a, b) => id(b).localeCompare(id(a))).slice(0, Math.max(0, limit));
 }
 
 export interface FacetCount {

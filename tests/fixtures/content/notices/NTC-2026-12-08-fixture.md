@@ -1,6 +1,6 @@
 ---
 id: "NTC-2026-12-08-fixture"
-date: "2026-12-08T10:00:00Z"
+date: "2026-12-07T23:00:00-11:00"
 title: "Fixture notice: the lease grace period changed"
 summary: "Fixture. A dated notice so the tests can check how notices are listed and shown; it describes no real rule."
 rule_versions:

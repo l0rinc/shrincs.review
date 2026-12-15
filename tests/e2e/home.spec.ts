@@ -355,6 +355,10 @@ test("sections follow the topline-first order: Work done, Situation report, Topo
     "How it works",
     "Notices",
   ]);
+  // The notice is dated 23:00 at UTC-11. Its UTC day is the next day.
+  const noticeDate = page.locator("section[aria-labelledby='notices'] time");
+  await expect(noticeDate).toHaveAttribute("datetime", "2026-12-08");
+  await expect(noticeDate).toHaveText("2026-12-08");
   const latest = page.locator("section[aria-labelledby='latest']");
   await expect(latest.locator(".home-id").first()).toHaveAttribute("href", /^\/findings\/FND-\d+\/$/);
   await expect(latest.locator(".more-link")).toContainText("1 more under review");

@@ -11,8 +11,8 @@ import FollowUpList from "../../components/FollowUpList.astro";
 import UntrustedText from "../../components/UntrustedText.astro";
 import { followUps, implementerFocus, loginOf, policy, repo } from "../../lib/data.ts";
 import { plural } from "../../lib/format.ts";
-import { dateOnly } from "../../lib/work.ts";
-const leads = [...repo.leads].sort((a, b) => b.data.id.localeCompare(a.data.id));
+import { dateOnly, newest } from "../../lib/work.ts";
+const leads = newest(repo.leads, (l) => String(l.data.created ?? ""), (l) => l.data.id, repo.leads.length);
 const proposed = followUps.filter((f) => f.state === "proposed").length;
 const none = "none";
 // REQ-755, ADR 0032 amendment of 2026-12-12: while the launch switch is on, approvals from T2 or above count.

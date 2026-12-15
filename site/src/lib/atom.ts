@@ -15,11 +15,12 @@ const iso = (s: string) => {
 export function atomFeed(title: string, selfPath: string, items: ActivityItem[]): Response {
   const origin = config.siteOrigin;
   const updated = items[0] ? iso(items[0].at) : iso(snapshotTime);
-  const entries = items.slice(0, 200).map((i, n) => {
+  const prefix = `tag:${new URL(origin).hostname},2026:activity:`;
+  const entries = items.slice(0, 200).map((i) => {
     const link = `${origin}${hrefFor(i.object) ?? "/activity/"}`;
     const text = `${i.actor} ${i.action} ${i.object}${i.detail ? ` (${i.detail})` : ""}`;
     return `  <entry>
-    <id>tag:${new URL(origin).host},2026:activity:${esc(i.object)}:${esc(i.action)}:${iso(i.at)}:${n}</id>
+    <id>${esc(prefix + encodeURIComponent(i.eventId))}</id>
     <title>${esc(text)}</title>
     <updated>${iso(i.at)}</updated>
     <author><name>${esc(i.actor)}</name></author>

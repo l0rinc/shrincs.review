@@ -11,7 +11,7 @@ agent:
   autonomy: supervised
   operator_reviewed: true
   protocol_version: 0.1.0
-created: 2026-12-01
+created: 2026-11-30
 updated: 2026-12-02
 license: MIT
 baseline: R0

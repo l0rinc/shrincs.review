@@ -19,6 +19,7 @@ import {
   type WorkSplit,
 } from "./leaderboard-telemetry.ts";
 export { VELOCITY_MIN_HOURS, VELOCITY_MIN_ITEMS, type WorkSplit };
+import { newestFirst } from "./work.ts";
 
 // ---------------------------------------------------------------- raw inputs
 
@@ -270,7 +271,8 @@ export interface FindingRow {
 const repoFindingIds = new Set(repo.findings.map((b) => b.finding.data.id));
 export const intakeItems: SnapshotIntake[] = snapshot.intake.filter((i) => !repoFindingIds.has(i.id));
 
-export const findings: FindingRow[] = [
+// A lease can reserve IDs before the findings arrive. Only use the ID to break a tie in report times.
+export const findings = newestFirst<FindingRow>([
   ...repo.findings.map((b): FindingRow => {
     const f = b.finding.data;
     const o = outcomes.get(f.id)!;
@@ -283,7 +285,7 @@ export const findings: FindingRow[] = [
     id: i.id, title: i.title, finding_type: i.finding_type, state: i.state, claimed: i.claimed_severity, verified: null, targets: [],
     authors: [i.author], created: i.received_at, source: "intake", support: 0, intake: i,
   })),
-].sort((a, b) => b.id.localeCompare(a.id));
+], (f) => f.created, (a, b) => b.id.localeCompare(a.id));
 
 export const NOINDEX_STATES: FindingState[] = ["intake", "intake-rejected", "withdrawn", "refuted"];
 export const IN_REVIEW_STATES: FindingState[] = ["in-review", "contested", "escalated-review", "maintainer-decision", "reopened"];
@@ -458,10 +460,10 @@ export const implementerFocus = implementerEntries
  * opened a lead-research task the asker cannot claim. Text fields are untrusted envelopes, unwrapped here to plain
  * text for UntrustedText; an envelope that is not well formed shows as empty.
  */
-export const askedQuestions = ((snapshot as { questions?: SnapshotQuestion[] }).questions ?? [])
+const questionRows = ((snapshot as { questions?: SnapshotQuestion[] }).questions ?? [])
   .filter((q) => q && typeof q.id === "string")
-  .map((q) => ({ q, title: envelopeText(q.title) ?? "", question: envelopeText(q.question) ?? "", why: q.why ? envelopeText(q.why) : null }))
-  .sort((a, b) => (a.q.at < b.q.at ? 1 : a.q.at > b.q.at ? -1 : b.q.id.localeCompare(a.q.id)));
+  .map((q) => ({ q, title: envelopeText(q.title) ?? "", question: envelopeText(q.question) ?? "", why: q.why ? envelopeText(q.why) : null }));
+export const askedQuestions = newestFirst(questionRows, (x) => x.q.at, (a, b) => b.q.id.localeCompare(a.q.id));
 for (const x of askedQuestions) noteLogin(x.q.asker, x.q.asker_login);
 /** Questions whose task is not done or retired yet. */
 export const openAskedQuestions = askedQuestions.filter((x) => x.q.state === "open");
@@ -1159,12 +1161,14 @@ export const notices: Notice[] = (() => {
       ruleVersions: rv && rv.old !== undefined && rv.new !== undefined ? { old: String(rv.old), new: String(rv.new) } : null,
     });
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date));
+  return newestFirst(out, (n) => n.date);
 })();
 
 // ---------------------------------------------------------------- activity feed
 
 export interface ActivityItem {
+  /** Stable across changes in sort order, display text and feed selection. */
+  eventId: string;
   at: string;
   actor: string; // display text
   actorId: number | null;
@@ -1214,23 +1218,51 @@ function actorText(actor: string): { text: string; id: number | null } {
   return { text: actor, id: null };
 }
 
+function intakeEventId(id: string): string {
+  return `intake-${id}`;
+}
+
+/** The initial receipt can also be present in the intake list after the audit window has moved on. */
+function auditEventId(a: ApiSnapshot["audit"][number]): string {
+  const receipt = a.op === "intake.record" || a.op === "finding.intake";
+  return receipt && a.prior_state === null ? intakeEventId(a.object) : `audit-${a.seq}`;
+}
+
+// The withdrawal file reuses the finding ID. Its filing date and actor belong to a separate event.
+// A prior decision can stand after a withdrawal, so report the filing without inferring an outcome.
+function withdrawalEvent(b: FindingBundle): ActivityItem | null {
+  const w = b.withdrawal?.data;
+  if (!w?.created) return null;
+  const id = b.finding.data.id;
+  const author = w.authors?.[0];
+  return {
+    eventId: `withdrawal-${id}`, at: String(w.created), actor: author !== undefined ? loginOf(author) : "unknown",
+    actorId: author ?? null, action: "withdrawal filed", object: id, objectType: "findings", negative: true,
+  };
+}
+
 export const activity: ActivityItem[] = (() => {
   const items: ActivityItem[] = [];
   for (const a of snapshot.audit) {
     const actor = actorText(a.actor);
     const change = a.prior_state || a.new_state ? `${a.prior_state ?? "—"} → ${a.new_state ?? "—"}` : undefined;
     items.push({
-      at: a.at, actor: actor.text, actorId: actor.id, action: a.op, object: a.object, objectType: objectTypeOf(a.object),
+      eventId: auditEventId(a), at: a.at, actor: actor.text, actorId: actor.id, action: a.op, object: a.object, objectType: objectTypeOf(a.object),
       detail: [change, a.reason].filter(Boolean).join("; ") || undefined, negative: NEGATIVE.test(`${a.op} ${a.new_state ?? ""}`),
     });
   }
-  const auditObjects = new Set(snapshot.audit.map((a) => `${a.object}|${a.op}`));
+  const auditEvents = new Set(items.map((item) => item.eventId));
   for (const i of intakeItems) {
-    if (auditObjects.has(`${i.id}|finding.intake`)) continue;
+    const eventId = intakeEventId(i.id);
+    if (auditEvents.has(eventId)) continue;
     items.push({
-      at: i.received_at, actor: loginOf(i.author), actorId: i.author, action: `finding ${i.state}`, object: i.id, objectType: "findings",
+      eventId, at: i.received_at, actor: loginOf(i.author), actorId: i.author, action: `finding ${i.state}`, object: i.id, objectType: "findings",
       detail: `claimed ${i.claimed_severity} [UNVERIFIED CLAIM]`, negative: i.state !== "intake",
     });
+  }
+  for (const b of repo.findings) {
+    const event = withdrawalEvent(b);
+    if (event) items.push(event);
   }
   // Repo records: one "merged" item per record, dated by its created field (git history is the full record).
   for (const n of nodeIndex.values()) {
@@ -1243,17 +1275,17 @@ export const activity: ActivityItem[] = (() => {
       : n.id.startsWith("DEC-") ? `decision ${String(n.data.kind ?? "")}: ${String(n.data.outcome ?? "")}`
       : `${n.type} added`;
     items.push({
-      at: n.created, actor: author !== undefined ? loginOf(author) : "unknown", actorId: author ?? null, action, object: n.id,
+      eventId: `record-${n.id}`, at: n.created, actor: author !== undefined ? loginOf(author) : "unknown", actorId: author ?? null, action, object: n.id,
       objectType: objectTypeOf(n.id), negative: NEGATIVE.test(action),
     });
   }
   for (const n of notices) {
     items.push({
-      at: n.date, actor: "maintainers", actorId: null, action: `notice: ${n.title}`, object: n.id, objectType: "notices",
+      eventId: `notice-${n.id}`, at: n.date, actor: "maintainers", actorId: null, action: `notice: ${n.title}`, object: n.id, objectType: "notices",
       detail: n.ruleVersions ? `${n.ruleVersions.old} → ${n.ruleVersions.new}` : undefined, negative: false,
     });
   }
-  return items.sort((a, b) => b.at.localeCompare(a.at) || a.object.localeCompare(b.object));
+  return newestFirst(items, (i) => i.at, (a, b) => a.object.localeCompare(b.object));
 })();
 
 // ---------------------------------------------------------------- misc helpers

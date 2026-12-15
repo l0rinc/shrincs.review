@@ -13,6 +13,15 @@ const FAMILIES = ["/findings/", "/findings/state/intake/", "/findings/FND-000001
 
 const count = async (page: Page, selector: string) => page.locator(selector).count();
 
+test("the findings list and its filters order by report time, then descending ID", async ({ page }) => {
+  for (const route of ["/findings/", "/findings/verified/unverified/"]) {
+    await page.goto(route);
+    // 2 and 3 have the same date. 4 has a higher ID but was reported a day earlier.
+    const ids = await page.locator("#findings-table tbody tr td:first-child a").allTextContents();
+    expect(ids.filter((id) => /^FND-00000[234]$/.test(id)), route).toEqual(["FND-000003", "FND-000002", "FND-000004"]);
+  }
+});
+
 test("/findings/ holds four sections in order: the findings list, open questions, leads and the graveyard", async ({ page }) => {
   await page.goto("/findings/");
   await expect(page.locator("main h1")).toHaveText("Findings");

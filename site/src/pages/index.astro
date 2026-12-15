@@ -49,14 +49,14 @@ import { agentTasksAggregate, funnel, layoutBar, shareText, workDone, type Tone 
 import { spec } from "../components/shrincs/links.ts";
 import { noun, plural } from "../lib/format.ts";
 import { MODES } from "../lib/onboarding.ts";
+import { dateOnly } from "../lib/work.ts";
 
 // The home page never lists raw intake items (REQ-1211, R2): only merged repo findings.
 const merged = findings.filter((f) => f.source === "repo");
-const accepted = merged.filter((f) => f.state === "accepted").sort((a, b) => b.created.localeCompare(a.created));
+// Both home-page lists follow the report order on the Findings page.
+const accepted = merged.filter((f) => f.state === "accepted");
 const inReview = merged.filter((f) => IN_REVIEW_STATES.includes(f.state));
-const urgent = inReview
-  .filter((f) => (f.claimed === "high" || f.claimed === "critical") && f.support >= 1)
-  .sort((a, b) => b.created.localeCompare(a.created));
+const urgent = inReview.filter((f) => (f.claimed === "high" || f.claimed === "critical") && f.support >= 1);
 const openTasks = tasks.filter((t) => t.state === "open" && !t.inBacklog);
 const singleAnswerKinds = new Set(Array.isArray(policy.dispatch?.single_answer_kinds) ? (policy.dispatch.single_answer_kinds as string[]) : []);
 const freeSlots = openTasks.reduce((s, t) => {
@@ -441,7 +441,7 @@ const prizeCycle = prizeCycleFor(buildNow.getTime());
             <ul class="home-list">
               {shownNotices.map((n) => (
                 <li>
-                  <Time iso={n.date.slice(0, 10)} class="home-date" />
+                  <Time iso={dateOnly(n.date)} class="home-date" />
                   <div class="home-item">
                     <p class="home-item-title" data-untrusted><a href={`/notices/${n.id}/`}>{n.title}</a></p>
                     <p class="home-item-meta" data-untrusted>{n.summary}</p>

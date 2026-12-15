@@ -14,6 +14,18 @@ describe("newest", () => {
   it("sorts by date, newest first, then by id, highest first; undated rows go last", () => {
     expect(newest(rows, (r) => r.at, (r) => r.id).map((r) => r.id)).toEqual(["GRV-000003", "GRV-000002", "GRV-auto-FND-000002", "GRV-000001", "GRV-000009"]);
   });
+  it("orders instants before applying the limit and breaks ties by ID", () => {
+    const records = [
+      { id: "e", at: "2026-12-11T00:20:00+02:00" },
+      { id: "d", at: "2026-12-10T23:00:00Z" },
+      { id: "c", at: "2026-12-10T23:00:00.500Z" },
+      { id: "b", at: "2026-12-10T16:00:00-08:00" },
+      { id: "a", at: "2026-12-11" },
+    ];
+    const ordered = newest(records, (r) => r.at, (r) => r.id);
+    expect(ordered.map((r) => r.id)).toEqual(["b", "a", "c", "d", "e"]);
+    expect(newest(records, (r) => r.at, (r) => r.id, 2)).toEqual(ordered.slice(0, 2));
+  });
   it("keeps at most the limit, ten by default, and does not change its input", () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ id: `FND-${String(i).padStart(6, "0")}`, at: "2026-12-01" }));
     expect(SECTION_LIMIT).toBe(10);
@@ -29,6 +41,10 @@ describe("dateOnly", () => {
   it("cuts a timestamp to its date and leaves a date alone", () => {
     expect(dateOnly("2026-12-10T11:00:00.123Z")).toBe("2026-12-10");
     expect(dateOnly("2026-12-10")).toBe("2026-12-10");
+  });
+  it("uses the UTC day when an offset crosses midnight", () => {
+    expect(dateOnly("2026-12-11T00:20:00+02:00")).toBe("2026-12-10");
+    expect(dateOnly("2026-12-10T16:00:00-08:00")).toBe("2026-12-11");
   });
   it("returns anything else unchanged", () => {
     expect(dateOnly("unknown")).toBe("unknown");

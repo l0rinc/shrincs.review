@@ -101,6 +101,8 @@ test.describe("task board", () => {
     await expect(rows).toHaveCount(10);
     const times = await rows.locator("time").evaluateAll((els) => els.map((e) => e.getAttribute("datetime") ?? ""));
     expect(times).toHaveLength(10);
+    // QST-000002 was created at 11:45 +02:00, between the 09:40 and 09:50 UTC audit events.
+    expect(times).toContain("2026-12-10T09:45:00Z");
     expect([...times].sort().reverse()).toEqual(times);
     const all = section.locator("a[href='/activity/']");
     await expect(all).toHaveText("All activity →");

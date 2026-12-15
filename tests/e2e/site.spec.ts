@@ -214,7 +214,10 @@ test("intake items never appear on the homepage but do on /findings, /activity a
   await page.goto("/findings/");
   await expect(page.locator("a[href='/findings/FND-000090/']")).toHaveCount(1);
   await page.goto("/activity/");
-  await expect(page.locator("[data-activity='FND-000090']").first()).toBeVisible();
+  // The first receipt appears in both the audit tail and the intake list. A later state change is a separate event.
+  await expect(page.locator("[data-activity='FND-000090']")).toHaveCount(1);
+  await expect(page.locator("[data-activity='FND-000090']")).toBeVisible();
+  await expect(page.locator("[data-activity='FND-000091']")).toHaveCount(2);
   await page.goto("/findings/FND-000090/");
   await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", "noindex, nofollow");
   await expect(page.locator("[data-intake]")).toBeVisible();
@@ -417,11 +420,39 @@ test("pages load no external resources and have no inline scripts or styles", as
   expect(external).toEqual([]);
 });
 
-test("feeds are Atom", async ({ request }) => {
+test("a withdrawal has its own filing date alongside the original finding", async ({ page }) => {
+  for (const path of ["/activity/", "/activity/findings/"]) {
+    await page.goto(path);
+    const rows = page.locator("[data-activity='FND-000003']");
+    await expect(rows).toHaveCount(2);
+    const filing = rows.filter({ hasText: "withdrawal filed" });
+    await expect(filing.locator("time")).toHaveAttribute("datetime", "2026-12-03");
+    await expect(filing.locator("a[href='/findings/FND-000003/']")).toHaveCount(1);
+    await expect(rows.filter({ hasText: "finding recorded" }).locator("time")).toHaveAttribute("datetime", "2026-12-01");
+  }
+});
+
+test("Atom entries have stable IDs in the full and filtered feeds", async ({ request }) => {
+  const all = new Set<string>();
   for (const path of ["/activity.xml", "/activity/findings.xml", "/activity/leases.xml"]) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
-    expect(await res.text()).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
+    const xml: string = await res.text();
+    expect(xml).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
+    const ids = [...xml.matchAll(/<entry>\s*<id>([^<]+)<\/id>/g)].map((m) => m[1]!);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids).toHaveLength((xml.match(/<entry>/g) ?? []).length);
+    expect(new Set(ids).size).toBe(ids.length);
+    if (path !== "/activity/leases.xml") {
+      expect(ids.filter((id) => id.endsWith(":record-FND-000003"))).toHaveLength(1);
+      expect(ids.filter((id) => id.endsWith(":withdrawal-FND-000003"))).toHaveLength(1);
+    }
+    // The small fixture fits in the full feed. Filtering changes each event's position.
+    for (const id of ids) {
+      expect(id).not.toMatch(/\s/);
+      if (path === "/activity.xml") all.add(id);
+      else expect(all.has(id), id).toBe(true);
+    }
   }
 });
 
