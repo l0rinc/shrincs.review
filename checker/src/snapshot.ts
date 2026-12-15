@@ -126,7 +126,8 @@ export interface SnapshotStatus {
    *  highest released version whose signature verifies (absent in snapshots from older API releases). */
   protocol: { version: string; sha256: string; minisign_pubkey: string | null; url: string; minisign_signed?: boolean; minisign_key_id?: string | null; last_signed_version?: string | null };
   limits: Record<string, unknown>;
-  budget: { github_api: Record<string, number>; llm_month_usd: number; llm_cap_usd: number; job_hours_today: number; job_hours_cap: number };
+  /** reported: false marks compatibility values when usage is unavailable. Older reports omit the flag. */
+  budget: { reported?: boolean; github_api: Record<string, number>; llm_month_usd: number; llm_cap_usd: number; job_hours_today: number; job_hours_cap: number };
   repo: { size_mb: number | null; commits_per_day: number | null; open_prs: number | null };
   incidents: { at: string; summary: string }[];
   audit_root?: { date: string; hash: string }[];
@@ -311,7 +312,7 @@ export function emptySnapshot(now = new Date().toISOString()): ApiSnapshot {
       pauses: [],
       protocol: { version: "unknown", sha256: "", minisign_pubkey: null, url: "" },
       limits: {},
-      budget: { github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 },
+      budget: { reported: false, github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 },
       repo: { size_mb: null, commits_per_day: null, open_prs: null },
       incidents: [],
     },

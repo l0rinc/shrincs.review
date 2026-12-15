@@ -13,7 +13,7 @@ import BoardFreshness from "../../components/board/BoardFreshness.astro";
 import {
   MISSION_BOARDS, REVIEWER_MIN, TRACKS, VELOCITY_MIN_HOURS, VELOCITY_MIN_ITEMS, WINDOWS,
   allPeopleIds, formatPoints, leaderboard, loginOf, missionBoardMultiplier,
-  personInfo, policy, pointsOf, reviewerBoard, risingBoard, velocityBoard,
+  personInfo, policy, pointsOf, reviewerBoard, snapshotMissing, risingBoard, velocityBoard,
   type MissionBoardKey, type TrackKey, type WindowKey,
 } from "../../lib/data.ts";
 import { blobUrl } from "../../lib/config.ts";
@@ -89,7 +89,7 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
   <section aria-labelledby="ranking-h" data-ranking>
     <div class="section-head">
       <h2 id="ranking-h">Overall ranking</h2>
-      <p>All time · {plural(overall.length, "person", "people")} ranked</p>
+      <p>All time{!snapshotMissing && <> · {plural(overall.length, "person", "people")} ranked</>}</p>
     </div>
     <BoardFreshness />
     <Leaderboard board="overall" window="all" showJoinOnEmpty={false} label="Overall ranking, all time" />
@@ -178,9 +178,13 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
           {trackRows.map((t) => (
             <tr data-track={t.key}>
               <td><a href={`/leaderboards/${t.key}/all/`}>{t.label}</a></td>
-              <td>{t.rows[0] ? <Person id={t.rows[0].id} /> : <span class="muted">Nobody yet</span>}</td>
-              <td>{t.rows[0] ? `${formatPoints(t.rows[0].centipoints)} points` : ""}</td>
-              <td class="num">{t.rows.length}</td>
+              {snapshotMissing ? <td colspan="3" class="muted">Point rankings unavailable</td> : (
+                <>
+                  <td>{t.rows[0] ? <Person id={t.rows[0].id} /> : <span class="muted">Nobody yet</span>}</td>
+                  <td>{t.rows[0] ? `${formatPoints(t.rows[0].centipoints)} points` : ""}</td>
+                  <td class="num">{t.rows.length}</td>
+                </>
+              )}
             </tr>
           ))}
           <tr data-track="velocity">
@@ -254,7 +258,7 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
         {people.slice(0, ROLL).map((id) => (
           <li data-contributor={id}>
             <Person id={id} />
-            <span class="lb-roll-meta">{tierOf(id) && `${tierOf(id)} · `}{formatPoints(pointsOf(id))} points</span>
+            <span class="lb-roll-meta">{tierOf(id) && `${tierOf(id)} · `}{snapshotMissing ? "Points unavailable" : `${formatPoints(pointsOf(id))} points`}</span>
           </li>
         ))}
       </ul>

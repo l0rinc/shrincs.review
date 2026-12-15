@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { allAudit, verifyChain } from "../src/audit.ts";
 import { makeCtx } from "../src/context.ts";
 import { openDb } from "../src/db.ts";
-import { exportData, rebuildFromAudit } from "../src/snapshot.ts";
+import { buildSnapshot, exportData, rebuildFromAudit, statusObject } from "../src/snapshot.ts";
 import { sha256 } from "../src/util.ts";
 import { AGENT, FIXTURE, MIN, POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 import { defaultConfig } from "../src/context.ts";
@@ -17,6 +17,13 @@ async function contributor(env: TestEnv, id: number, login: string): Promise<str
   await env.req("PUT", "/api/v1/me/profile", { token: t, body: profile });
   return t;
 }
+
+it("marks the default status budget as a placeholder in both reports", () => {
+  const { ctx } = makeEnv();
+  for (const status of [statusObject(ctx), buildSnapshot(ctx).status]) {
+    expect(status.budget).toMatchObject({ reported: false, llm_month_usd: 0, job_hours_today: 0 });
+  }
+});
 
 describe("idempotency (REQ-601)", () => {
   it("requires a key, replays the first response, rejects different input", async () => {

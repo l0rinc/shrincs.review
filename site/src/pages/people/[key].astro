@@ -11,8 +11,10 @@ import QuestionsAsked from "../../components/QuestionsAsked.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import Time from "../../components/Time.astro";
+import SnapshotValue from "../../components/SnapshotValue.astro";
+import { utc } from "../../lib/format.ts";
 import {
-  agentsOf, allPeopleIds, askedQuestions, findings, findingsOfQuestion, formatPoints, nodeIndex, personInfo, pointsOf, repo, reviewMatch, snapshot, snapshotTime,
+  agentsOf, allPeopleIds, askedQuestions, buildNow, findings, findingsOfQuestion, formatPoints, nodeIndex, personInfo, pointsOf, repo, reviewMatch, snapshot,
 } from "../../lib/data.ts";
 import { githubUser, repoUrl } from "../../lib/config.ts";
 const issueUrl = (n: number) => `${repoUrl()}/issues/${n}`;
@@ -45,8 +47,9 @@ const askedSwarm = askedQuestions.filter((x) => x.q.asker === id).map((x) => ({ 
 // Throughput profile (ADR 0020): the API's view when the snapshot has one, else the governance file at snapshot time.
 const tpLive = snapshot.people.find((x) => x.id === id)?.throughput ?? null;
 const tpGrant = (repo.governance.throughput ?? []).find((t) => t.id === id);
-const tpDay = (snapshotTime || "1970-01-01").slice(0, 10);
-const day = (iso: string) => iso.slice(0, 10);
+// As with eligibility exceptions, use the build day if the snapshot is missing.
+const tpDay = buildNow.toISOString().slice(0, 10);
+const day = (iso: string) => utc(iso).iso.slice(0, 10);
 const tp = tpLive
   ? { state: "active" as const, profile: tpLive.profile, expires: day(tpLive.expires), temporary: tpLive.source === "control", grant: null }
   : tpGrant && day(tpGrant.granted_at) <= tpDay
@@ -86,22 +89,24 @@ const tp = tpLive
         : tp.state === "expired" ? <>None ({tp.profile} expired <Time iso={tp.expires} />)</>
         : <>{tp.profile}, expires <Time iso={tp.expires} />{tp.temporary && " (temporary maintainer grant)"}{tp.grant && <> (granted <Time iso={day(tp.grant.granted_at)} /> by {tp.grant.granted_by}: {tp.grant.reason})</>} (higher capacity limits only; no effect on review, points or eligibility)</>}
     </dd></div>
-    <div><dt>Points</dt><dd data-points><span class="mono">{formatPoints(pointsOf(id))}</span> (sum of ledger entries)</dd></div>
+    <div><dt>Points</dt><dd data-points><SnapshotValue unavailable="Unavailable"><span class="mono">{formatPoints(pointsOf(id))}</span> (sum of ledger entries)</SnapshotValue></dd></div>
     <div><dt>Declared agents and models</dt><dd>{agentsOf(id).length ? <span class="mono">{agentsOf(id).join("; ")}</span> : "None declared"}</dd></div>
   </dl>
   {conflicts.length > 0 && <p class="callout pp-conflict">Listed in the <a href="/about/#independence">conflicts register</a>: {conflicts.map((c) => c.relationship).join("; ")}. Does not count toward any quorum on SHRINCS findings.</p>}
   {file?.body.trim() && <section aria-labelledby="bio-h" class="section"><h2 id="bio-h">In their own words</h2><Md text={file.body} /></section>}
 
   <section aria-labelledby="leases-h" class="section">
-    <h2 id="leases-h" class="pp-h">Active leases <span class="bd-h-n">{leases.length}</span></h2>
-    {leases.length === 0 ? <p class="empty">No active leases.</p> : (
-      <div class="table-scroll" tabindex="0" role="region" aria-label={`Active leases of ${login}`}>
-        <table class="bd-table">
-          <thead><tr><th scope="col">Lease</th><th scope="col">On</th><th scope="col">Kind</th><th scope="col">Expires</th></tr></thead>
-          <tbody>{leases.map((l) => <tr><td class="mono">{l.id}</td><td><Ref id={l.task} /></td><td>{l.kind}</td><td><Time iso={l.expires_at} /></td></tr>)}</tbody>
-        </table>
-      </div>
-    )}
+    <h2 id="leases-h" class="pp-h">Active leases <span class="bd-h-n"><SnapshotValue>{leases.length}</SnapshotValue></span></h2>
+    <SnapshotValue unavailable="Active leases are unavailable for this build.">
+      {leases.length === 0 ? <p class="empty">No active leases.</p> : (
+        <div class="table-scroll" tabindex="0" role="region" aria-label={`Active leases of ${login}`}>
+          <table class="bd-table">
+            <thead><tr><th scope="col">Lease</th><th scope="col">On</th><th scope="col">Kind</th><th scope="col">Expires</th></tr></thead>
+            <tbody>{leases.map((l) => <tr><td class="mono">{l.id}</td><td><Ref id={l.task} /></td><td>{l.kind}</td><td><Time iso={l.expires_at} /></td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+    </SnapshotValue>
     <SnapshotNote />
   </section>
 
@@ -153,17 +158,19 @@ const tp = tpLive
   </section>
 
   <section aria-labelledby="l-h" class="section">
-    <h2 id="l-h" class="pp-h">Points ledger <span class="bd-h-n">{ledger.length}</span></h2>
-    {ledger.length === 0 ? <p class="empty">No ledger entries.</p> : (
-      <div class="table-scroll" tabindex="0" role="region" aria-label={`Points ledger of ${login}`}>
-        <table class="bd-table">
-          <thead><tr><th scope="col" class="num">Seq</th><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Subject</th><th scope="col" class="num">Points</th><th scope="col">Policy</th><th scope="col">Agent</th></tr></thead>
-          <tbody>{ledger.map((e) => (
-            <tr><td class="num">{e.seq}</td><td><Time iso={e.at} /></td><td class="nowrap">{e.event}{e.reverses !== null && e.reverses !== undefined && ` (reverses ${e.reverses})`}</td><td><Ref id={e.subject} /></td><td class="num">{formatPoints(e.centipoints)}</td><td class="mono">{e.policy_version}</td><td>{e.agent ? <span class="mono">{e.agent.tool} / {e.agent.model}</span> : <span class="muted">Not declared</span>}</td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-    )}
+    <h2 id="l-h" class="pp-h">Points ledger <span class="bd-h-n"><SnapshotValue>{ledger.length}</SnapshotValue></span></h2>
+    <SnapshotValue unavailable="The points ledger is unavailable for this build.">
+      {ledger.length === 0 ? <p class="empty">No ledger entries.</p> : (
+        <div class="table-scroll" tabindex="0" role="region" aria-label={`Points ledger of ${login}`}>
+          <table class="bd-table">
+            <thead><tr><th scope="col" class="num">Seq</th><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Subject</th><th scope="col" class="num">Points</th><th scope="col">Policy</th><th scope="col">Agent</th></tr></thead>
+            <tbody>{ledger.map((e) => (
+              <tr><td class="num">{e.seq}</td><td><Time iso={e.at} /></td><td class="nowrap">{e.event}{e.reverses !== null && e.reverses !== undefined && ` (reverses ${e.reverses})`}</td><td><Ref id={e.subject} /></td><td class="num">{formatPoints(e.centipoints)}</td><td class="mono">{e.policy_version}</td><td>{e.agent ? <span class="mono">{e.agent.tool} / {e.agent.model}</span> : <span class="muted">Not declared</span>}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </SnapshotValue>
     <p class="note">Calibration (stated confidence against outcomes) comes later.</p>
   </section>
 </Base>

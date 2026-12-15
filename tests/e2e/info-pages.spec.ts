@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // The Join and About sections and the pages behind them: /join/, /about/ (one page; the three old About URLs keep
@@ -274,6 +277,30 @@ test.describe("join: the page uses its width", () => {
   });
 });
 
+test("a build without API data has no service report or spending totals", async ({ page }) => {
+  test.skip(test.info().project.name !== "chromium", "one build without a task API snapshot");
+  test.setTimeout(240_000);
+  const out = test.info().outputPath("dist-missing-reports");
+  execFileSync("npx", ["--no-install", "astro", "build", "--outDir", out], {
+    cwd: resolve("site"),
+    env: { ...process.env, CONTENT_ROOT: resolve("tests/fixtures/content"), API_SNAPSHOT: "" },
+    stdio: "pipe",
+  });
+  await page.setContent(readFileSync(join(out, "status", "index.html"), "utf8"));
+  await expect(page.locator("[data-service-mode]")).toHaveText("Service mode unavailable");
+  await expect(page.locator("[data-api-protocol]")).toContainText("unavailable");
+  await expect(page.locator("[data-baseline]")).toContainText("4 pinned versions");
+  await expect(page.locator("#pauses-h + p")).toHaveText("Pause information is unavailable.");
+  await expect(page.locator("#inc-h + p")).toHaveText("Incident reports are unavailable.");
+  await expect(page.locator("[data-budget] dd")).toHaveText(Array(5).fill("not reported"));
+
+  await page.setContent(readFileSync(join(out, "orchestrator", "index.html"), "utf8"));
+  await expect(page.locator("[data-spend]")).toHaveText("Monthly run spending is unavailable. The project budget is unavailable.");
+  await expect(page.locator("meter, [data-run-count], [data-pr-count] strong")).toHaveCount(0);
+  await expect(page.locator("[data-pr-count]")).toContainText("unavailable");
+  await expect(page.locator("#runs-h + p")).toHaveText("Run reports are unavailable.");
+});
+
 test.describe("status", () => {
   test("a data page that uses its width: protocol beside service, limits beside budget, from 1100px", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -375,6 +402,8 @@ test.describe("status", () => {
 
   test("limits are a tier table; no raw JSON anywhere on the page", async ({ page }) => {
     await page.goto("/status/");
+    await expect(page.locator("[data-limit-scope]")).toContainText("policy values by tier");
+    await expect(page.locator("[data-limit-scope] a")).toHaveAttribute("href", "/join/#bar");
     const table = page.locator("[data-tier-limits] table");
     await expect(table).toHaveCount(1);
     await expect(table.locator("thead th").first()).toHaveText("Tier");
@@ -394,6 +423,7 @@ test.describe("status", () => {
     const line = page.locator("[data-service-mode]");
     await expect(line).toContainText("2 of 3 components ok");
     await expect(line).toContainText("1 pause in effect");
+    await expect(page.locator("[data-budget]")).toContainText("$123.45 of the $1000.00 hard cap");
     await expect(page.locator("[data-baseline]")).toContainText("4 pinned versions");
     const text = await mainText(page);
     expect(text).not.toMatch(/\b1 (pauses|components|incidents|pins|entries|files|runs|notices|pull requests|pinned versions)\b/);
@@ -554,6 +584,8 @@ test.describe("baseline, learn and the operations pages", () => {
     await expect(page.locator("main h2")).toHaveText(["Spend", "Pull requests", "Run reports"]);
     await expect(page.locator("[data-pr-count] strong")).toHaveText("1 pull request");
     await expect(page.locator("[data-run-count]")).toContainText("2 runs");
+    await expect(page.locator("[data-spend]")).toContainText("Runs this month (2026-12) spent $1.65.");
+    await expect(page.locator("meter.pi-meter")).toHaveAttribute("value", "123.45");
     await expect(page.locator("[data-runs] > [data-run]")).toHaveCount(2);
     expect(await page.locator("main *").evaluateAll((els) => els.filter((e) => getComputedStyle(e).textTransform === "uppercase").length)).toBe(0);
 

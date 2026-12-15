@@ -1,7 +1,15 @@
 // The status page's limits tables (site/src/lib/limits.ts): tiers as rows, limits as columns, and never raw JSON
 // (UX audit item 6).
 import { describe, expect, it } from "vitest";
-import { humanize, limitsView, tierLabel } from "../src/lib/limits.ts";
+import { humanize, limitsView, reportedBudget, tierLabel } from "../src/lib/limits.ts";
+
+it("distinguishes placeholders from measured zeroes and older budget reports", () => {
+  const zero = { github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 };
+  expect(reportedBudget(undefined)).toBeUndefined();
+  expect(reportedBudget({ ...zero, reported: false })).toBeUndefined();
+  expect(reportedBudget({ ...zero, reported: true })?.llm_month_usd).toBe(0);
+  expect(reportedBudget(zero)).toBe(zero);
+});
 
 // The shape the task API sends (api/src/snapshot.ts): the tiers of policy/tiers.yaml, the rates and the lease rules.
 const API = {

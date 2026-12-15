@@ -22,15 +22,19 @@ export { VELOCITY_MIN_HOURS, VELOCITY_MIN_ITEMS, type WorkSplit };
 
 // ---------------------------------------------------------------- raw inputs
 
-function loadSnapshot(): ApiSnapshot {
-  if (!API_SNAPSHOT) return emptySnapshot("1970-01-01T00:00:00Z");
+function readSnapshot(): Partial<ApiSnapshot> | undefined {
+  if (!API_SNAPSHOT) return undefined;
   const parsed = JSON.parse(readFileSync(API_SNAPSHOT, "utf8")) as Partial<ApiSnapshot>;
   if (parsed.schema !== "shrincs-api-snapshot/1") throw new Error(`${API_SNAPSHOT}: unexpected snapshot schema ${String(parsed.schema)}`);
-  const base = emptySnapshot(parsed.generated_at ?? "1970-01-01T00:00:00Z");
-  return { ...base, ...parsed, status: { ...base.status, ...parsed.status } } as ApiSnapshot;
+  return parsed;
 }
 
-export const snapshot: ApiSnapshot = loadSnapshot();
+/** Keep the reported fields for pages that distinguish missing reports from empty lists or zeroes. */
+export const reportedSnapshot = readSnapshot();
+const defaults = emptySnapshot(reportedSnapshot?.generated_at ?? "1970-01-01T00:00:00Z");
+export const snapshot: ApiSnapshot = {
+  ...defaults, ...reportedSnapshot, status: { ...defaults.status, ...reportedSnapshot?.status },
+};
 /** True when the build ran without a real API snapshot (pages say so instead of showing zeros as facts). */
 export const snapshotMissing = !API_SNAPSHOT;
 export const snapshotTime = snapshot.generated_at;

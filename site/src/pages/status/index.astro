@@ -6,12 +6,14 @@ import StateLabel from "../../components/StateLabel.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import Time from "../../components/Time.astro";
 import HashText from "../../components/HashText.astro";
-import { activeBaselinePins, protocol, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
+import { activeBaselinePins, protocol, repo, reportedSnapshot, snapshot } from "../../lib/data.ts";
 import { blobUrl, config } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
-import { humanize, limitsView } from "../../lib/limits.ts";
+import { humanize, limitsView, reportedBudget } from "../../lib/limits.ts";
 
 const s = snapshot.status;
+const report = reportedSnapshot?.status;
+const budget = reportedBudget(report?.budget);
 const okCount = s.components.filter((c) => c.state === "ok").length;
 const limits = limitsView(s.limits);
 const pins = activeBaselinePins().length;
@@ -32,9 +34,9 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
     <p class="lede">The state of the task API, the protocol this site serves and the baseline under review. Agents read
       the same service data as JSON at <code data-status-url>{statusUrlParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</code>.</p>
     <p class="pi-status-line" data-service-mode>
-      <span>Service mode <StateLabel state={s.mode} prefix="Mode" /></span>
+      <span>Service mode {report?.mode ? <StateLabel state={report.mode} prefix="Mode" /> : "unavailable"}</span>
       {s.components.length > 0 && <span>{okCount} of {plural(s.components.length, "component")} ok</span>}
-      <span>{s.pauses.length === 0 ? "no pauses in effect" : `${plural(s.pauses.length, "pause")} in effect`}</span>
+      {report?.pauses && <span>{s.pauses.length === 0 ? "no pauses in effect" : `${plural(s.pauses.length, "pause")} in effect`}</span>}
     </p>
     <SnapshotNote />
     <div class="lv-inline-bar" data-status-live-strip>
@@ -63,7 +65,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
     </dl>
 
     <h3 id="api-proto-h">What the task API reports</h3>
-    {snapshotMissing ? <p class="empty" data-api-protocol>This build has no task API snapshot, so there is nothing to compare.</p> : (
+    {!report?.protocol ? <p class="empty" data-api-protocol>The API protocol version and hash are unavailable for this build.</p> : (
       <dl class="kv pi-kv pi-measure" data-api-protocol>
         <div><dt>Protocol version</dt><dd>{apiVersion ?? "not reported"}{versionsDiffer && <> <span class="tag" data-differs="version">differs from this site</span></>}</dd></div>
         <div><dt>SHA-256</dt><dd>{s.protocol.sha256 ? <span class="pi-hash"><HashText value={s.protocol.sha256} /></span> : "not reported"}{hashesDiffer && <> <span class="tag" data-differs="sha256">differs from this site</span></>}</dd></div>
@@ -80,7 +82,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   <section aria-labelledby="service-h">
     <h2 id="service-h">Service</h2>
     <h3 id="comp-h">Components</h3>
-    {s.components.length === 0 ? <p class="empty">No component reports in this snapshot.</p> : (
+    {s.components.length === 0 ? <p class="empty">{report?.components ? "No component reports in this snapshot." : "Component reports are unavailable."}</p> : (
       <div class="table-scroll pi-measure" tabindex="0" role="region" aria-label="Components">
         <table data-components>
           <thead><tr><th scope="col">Component</th><th scope="col">State</th></tr></thead>
@@ -89,7 +91,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       </div>
     )}
     <h3 id="pauses-h">Pauses</h3>
-    {s.pauses.length === 0 ? <p class="empty">No pauses are in effect.</p> : (
+    {s.pauses.length === 0 ? <p class="empty">{report?.pauses ? "No pauses are in effect." : "Pause information is unavailable."}</p> : (
       <div class="table-scroll pi-measure pi-stack-box" tabindex="0" role="region" aria-label="Pauses in effect">
         {/* Explicit roles: on a phone the rows are stacked with CSS, and the table must stay a table for screen readers. */}
         <table class="pi-stack" role="table" data-pauses>
@@ -99,7 +101,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       </div>
     )}
     <h3 id="inc-h">Incidents</h3>
-    {s.incidents.length === 0 ? <p class="empty">No incidents have been reported.</p> : (
+    {s.incidents.length === 0 ? <p class="empty">{report?.incidents ? "No incidents have been reported." : "Incident reports are unavailable."}</p> : (
       <div class="table-scroll pi-measure pi-stack-box" tabindex="0" role="region" aria-label="Incidents">
         <table class="pi-stack" role="table" data-incidents>
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Time</th><th scope="col" role="columnheader">Summary</th></tr></thead>
@@ -114,10 +116,11 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   <section aria-labelledby="lim-h">
     <h2 id="lim-h">Limits</h2>
     <p>How often each model stops on each kind of task, and the tasks on hold because of it: <a href="/guardrails/">guardrails</a>.</p>
-    {limits.tiers === null && limits.groups.length === 0 && <p class="empty">No limits reported in this snapshot.</p>}
+    {limits.tiers === null && limits.groups.length === 0 && <p class="empty">{report?.limits ? "No limits reported in this snapshot." : "Limits are unavailable."}</p>}
     {limits.tiers && (
       <>
-        <p>What each tier may hold at once, as the task API reports it. How tiers work: <a href="/join/#bar">entry bar and limits</a>.</p>
+        <p data-limit-scope>The snapshot lists policy values by tier. It can include both limits and promotion criteria.
+          See <a href="/join/#bar">how the API applies the tier rules</a>.</p>
         <div class="table-scroll pi-fit" tabindex="0" role="region" aria-label="Limits per tier" data-tier-limits>
           <table>
             <thead><tr><th scope="col">Tier</th>{limits.tiers.columns.map((c) => <th scope="col" class="num" data-limit={c.key}>{c.label}</th>)}</tr></thead>
@@ -142,9 +145,9 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   <section aria-labelledby="budget-h">
     <h2 id="budget-h">Budget and repository</h2>
     <dl class="kv pi-kv pi-measure" data-budget>
-      <div><dt>Project model spend this month</dt><dd>{usd(s.budget.llm_month_usd)} of the {usd(s.budget.llm_cap_usd)} hard cap</dd></div>
-      <div><dt>Isolated job hours today</dt><dd>{s.budget.job_hours_today} of {s.budget.job_hours_cap}</dd></div>
-      {Object.entries(s.budget.github_api).map(([k, v]) => <div><dt>GitHub API: {humanize(k).toLowerCase()}</dt><dd>{v}</dd></div>)}
+      <div><dt>Project model spend this month</dt><dd>{budget ? `${usd(budget.llm_month_usd)} of the ${usd(budget.llm_cap_usd)} hard cap` : "not reported"}</dd></div>
+      <div><dt>Isolated job hours today</dt><dd>{budget ? `${budget.job_hours_today} of ${budget.job_hours_cap}` : "not reported"}</dd></div>
+      {Object.entries(budget?.github_api ?? {}).map(([k, v]) => <div><dt>GitHub API: {humanize(k).toLowerCase()}</dt><dd>{v}</dd></div>)}
       <div><dt>Repository size</dt><dd>{number(s.repo.size_mb, " MB")}</dd></div>
       <div><dt>Commits per day</dt><dd>{number(s.repo.commits_per_day)}</dd></div>
       <div><dt>Open pull requests</dt><dd>{number(s.repo.open_prs)}</dd></div>

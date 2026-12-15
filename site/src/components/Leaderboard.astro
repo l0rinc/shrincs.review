@@ -4,7 +4,7 @@
 // whole component: pages add their own headings, notes and links, so there is no board or window switcher here.
 import "../styles/pages-board.css";
 import Person from "./Person.astro";
-import { REVIEWER_MIN, TRACKS, formatPoints, leaderboard, personTelemetry, reviewerBoard, type MissionBoardKey, type TrackKey, type WindowKey } from "../lib/data.ts";
+import { REVIEWER_MIN, TRACKS, formatPoints, leaderboard, personTelemetry, reviewerBoard, snapshotMissing, type MissionBoardKey, type TrackKey, type WindowKey } from "../lib/data.ts";
 
 interface Props {
   board: TrackKey | MissionBoardKey | "overall" | "reviewers";
@@ -58,6 +58,8 @@ const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points
         </table>
       </div>
     )
+) : snapshotMissing ? (
+  <p class="empty" data-leaderboard-unavailable>Point rankings are unavailable for this build.</p>
 ) : (
   rows.length === 0
     ? <p class="empty" data-leaderboard-empty>{window === "all" ? "Nobody is ranked yet." : `No points were posted ${when}.`}{showJoinOnEmpty && <> Points post after a verified outcome: <a href="/join/">how to join</a>.</>}</p>

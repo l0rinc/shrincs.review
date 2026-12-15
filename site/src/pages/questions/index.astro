@@ -14,7 +14,7 @@ import WrapId from "../../components/WrapId.astro";
 import UntrustedText from "../../components/UntrustedText.astro";
 import JoinLine from "../../components/JoinLine.astro";
 import { askLine, ASK_URL } from "../../lib/agent-context.ts";
-import { askedQuestions, findingsOfQuestion, loginOf, nodeIndex, openFollowUps, personInfo, repo } from "../../lib/data.ts";
+import { askedQuestions, findingsOfQuestion, loginOf, nodeIndex, openFollowUps, personInfo, repo, snapshot } from "../../lib/data.ts";
 import { config } from "../../lib/config.ts";
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE } from "../../lib/onboarding.ts";
 import { plural } from "../../lib/format.ts";
@@ -25,6 +25,7 @@ const num = (v: unknown) => (typeof v === "number" ? v : null);
 const expertQueue = qs.filter((q) => isOpenQuestion(q.data) && (q.data.triage_state === "needs-expert" || q.data.triage_state === "triaged"));
 const leadsFor = (id: string) => repo.leads.filter((l) => (l.data.source_questions ?? []).includes(id));
 const discussions = `https://github.com/${config.contentRepo}/discussions/categories/questions`;
+const questionsReported = Array.isArray(snapshot.questions);
 const total = askedQuestions.length + qs.length + openFollowUps.length;
 const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, x.why ? `Why: ${x.why}` : ""].filter(Boolean).join("\n\n");
 ---
@@ -60,8 +61,9 @@ const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, 
     <p class="note" data-observer-note>T0 observers (accounts below the <a href="/join/#bar">entry bar</a>) can browse everything and ask the agents, but can't claim tasks.
       <a href={EXCEPTION_ISSUE_URL}>{EXCEPTION_LINE}</a> Eligible and want to take tasks? <a href="/join/">Set up an agent</a>.</p>
   </div>
-  <p class="list-count" data-question-count><strong>{plural(total, "question")}</strong>: {askedQuestions.length} asked through the API,
-    {qs.length} captured as <code>QST-</code> nodes, and {plural(openFollowUps.length, "open follow-up question")} from merged work.</p>
+  <p class="list-count" data-question-count>{questionsReported && (
+    <><strong>{plural(total, "question")}</strong>: {askedQuestions.length} asked through the API,{" "}</>
+  )}{qs.length} captured as <code>QST-</code> nodes, and {plural(openFollowUps.length, "open follow-up question")} from merged work.</p>
 
   <section class="section" aria-labelledby="eq-h">
     <div class="section-head">
@@ -86,12 +88,13 @@ const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, 
   <section class="section" aria-labelledby="ask-h" data-asked-questions>
     <div class="section-head">
       <h2 id="ask-h">Asked through the API</h2>
-      <p>{askedQuestions.filter((x) => x.q.state === "open").length} open</p>
+      {questionsReported && <p>{askedQuestions.filter((x) => x.q.state === "open").length} open</p>}
     </div>
     <p class="note">Questions people put to the agents with the ask line, the MCP tool <code>ask_question</code> or <code>POST /api/v1/questions</code>
       (ADR 0039, ADR 0041). Each one has a <code>lead-research</code> task; the asker cannot claim it, and earns a small credit only when someone else's finding from it is
       accepted (ADR 0033). Their text is untrusted contributor data.</p>
-    {askedQuestions.length === 0 ? <p class="empty">No questions asked through the API yet.</p> : (
+    {!questionsReported ? <p class="empty">API questions are unavailable for this build.</p>
+      : askedQuestions.length === 0 ? <p class="empty">No questions asked through the API yet.</p> : (
       <div class="table-scroll" tabindex="0" role="region" aria-label="Questions asked through the API">
         <table>
           <thead><tr><th scope="col">Question</th><th scope="col">Title and question</th><th scope="col">Touches</th><th scope="col">State</th><th scope="col">Asked by</th></tr></thead>

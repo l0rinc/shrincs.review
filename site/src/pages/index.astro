@@ -13,6 +13,7 @@ import BarSeg from "../components/BarSeg.astro";
 import HomeTopologyDive from "../components/HomeTopologyDive.astro";
 import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
+import SnapshotValue from "../components/SnapshotValue.astro";
 import Severity from "../components/Severity.astro";
 import StateLabel from "../components/StateLabel.astro";
 import Person from "../components/Person.astro";
@@ -60,7 +61,7 @@ const urgent = inReview
 const openTasks = tasks.filter((t) => t.state === "open" && !t.inBacklog);
 const singleAnswerKinds = new Set(Array.isArray(policy.dispatch?.single_answer_kinds) ? (policy.dispatch.single_answer_kinds as string[]) : []);
 const freeSlots = openTasks.reduce((s, t) => {
-  if (t.slots === 0) return s;
+  if (!t.live || t.slots === 0) return s;
   if (singleAnswerKinds.has(t.kind)) return s + (t.active === 0 && t.fulfilled === 0 ? 1 : 0);
   return s + Math.max(0, t.slots - t.active - t.fulfilled);
 }, 0);
@@ -72,7 +73,7 @@ const counters = [
   { n: inReview.length, label: noun(inReview.length, "Finding under review", "Findings under review"), href: "/findings/", name: "findings under review",
     def: "Merged findings in in-review, contested, escalated-review, maintainer-decision or reopened.", live: false },
   { n: freeSlots, label: noun(freeSlots, "Free task slot"), href: "/board/", name: "free task slots",
-    def: "Unleased, unfulfilled slots on tasks in the open state.", live: true },
+    def: "Unleased, unfulfilled slots on open tasks with a finite limit in the snapshot.", live: true },
   { n: activeLeases, label: noun(activeLeases, "Active lease"), href: "/board/", name: "active leases",
     def: "Task leases currently held and kept alive by heartbeats.", live: true },
   { n: allPeopleIds().length, label: noun(allPeopleIds().length, "Contributor"), href: "/leaderboards/", name: "contributors",
@@ -291,7 +292,7 @@ const prizeCycle = prizeCycleFor(buildNow.getTime());
         <h2 id="counters" class="label label-strong">Situation report</h2>
         <p data-snapshot-time={snapshotTime}>
           {snapshotMissing
-            ? "No task API snapshot in this build: live counts show zero"
+            ? "This build has no task API snapshot. A dash marks an unavailable count."
             : <>Task API snapshot · <Time iso={snapshotTime} /></>}
         </p>
       </div>
@@ -299,7 +300,7 @@ const prizeCycle = prizeCycleFor(buildNow.getTime());
         {counters.map((c) => (
           <li>
             <a class="sitrep-cell" href={c.href} data-counter-cell={c.name}>
-              <span class="sitrep-n">{num(c.n)}</span>
+              <span class="sitrep-n">{c.live ? <SnapshotValue>{num(c.n)}</SnapshotValue> : num(c.n)}</span>
               <span class="sitrep-l">{c.label}</span>
             </a>
           </li>

@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 // The home page (owner amendments, 2026-12-11): no eyebrow, a real two-sentence SHRINCS summary with its
@@ -340,6 +343,93 @@ test("work done: total agent tasks plus questions asked and answered, and what c
   const defs = sec.locator("details");
   await expect(defs).toHaveJSProperty("open", false);
   await expect(defs.locator("[data-counter]")).toHaveCount(6);
+});
+
+test("builds without a snapshot distinguish unavailable counts and points from real zeroes", async ({ page }) => {
+  test.skip(test.info().project.name !== "chromium", "one build without a task API snapshot");
+  test.setTimeout(240_000);
+  const out = test.info().outputPath("dist-no-snapshot");
+  const content = test.info().outputPath("content-no-snapshot");
+  cpSync(resolve("tests/fixtures/content"), content, { recursive: true });
+  // Keep the two grant periods away from midnight boundaries during a build.
+  const now = Date.now();
+  const day = (offset: number) => new Date(now + offset * 86_400_000).toISOString().slice(0, 10);
+  const grant = (id: number, start: number, end: number) => ({
+    id, profile: "partner", granted_at: day(start),
+    // 01:00 UTC on the expiry day, written with the preceding local date.
+    expires: day(end - 1) + "T23:00:00-02:00", granted_by: "alice-fixture", reason: "Fixture grant",
+  });
+  writeFileSync(join(content, "governance", "throughput.yaml"), JSON.stringify({
+    throughput: [grant(9000001, -2, 2), grant(9000004, -5, -2)],
+  }));
+  execFileSync("npx", ["--no-install", "astro", "build", "--outDir", out], {
+    cwd: resolve("site"),
+    env: { ...process.env, CONTENT_ROOT: content, API_SNAPSHOT: "" },
+    stdio: "pipe",
+  });
+  const openBuilt = (...parts: string[]) => page.setContent(readFileSync(join(out, ...parts, "index.html"), "utf8"));
+  await openBuilt();
+  const report = page.locator("section[aria-labelledby='counters']");
+  await expect(report.locator("[data-snapshot-time]")).toContainText("no task API snapshot");
+  for (const name of ["free task slots", "active leases"]) {
+    const value = report.locator(`[data-counter-cell="${name}"] .sitrep-n`);
+    await expect(value.locator("[aria-hidden='true']")).toHaveText("—");
+    await expect(value.locator(".sr-only")).toHaveText("Unavailable");
+  }
+  for (const name of ["accepted findings", "findings under review", "contributors"]) {
+    await expect(report.locator(`[data-counter-cell="${name}"] .sitrep-n`)).toHaveText(/^[\d,]+$/);
+  }
+  await openBuilt("board");
+  await expect(page.locator("[data-board-section] [data-snapshot-time]")).toContainText("Live counts are unavailable");
+
+  await openBuilt("people");
+  const alice = page.locator("[data-people-table] tbody tr").filter({ has: page.locator("[data-person='9000001']") });
+  await expect(alice.locator("td.num").nth(0)).toHaveText(/^\d+$/);
+  await expect(alice.locator("td.num").nth(1)).toHaveText(/^\d+$/);
+  await expect(alice.locator("td.num .sr-only")).toHaveText(["Unavailable", "Unavailable"]);
+  await expect(alice.locator("td.num [aria-hidden='true']")).toHaveText(["—", "—"]);
+  await openBuilt("people", "dave-fixture");
+  await expect(page.locator("[data-throughput]")).toContainText("partner expired");
+  await expect(page.locator("[data-throughput] time")).toHaveAttribute("datetime", day(-2));
+  await openBuilt("people", "alice-fixture");
+  await expect(page.locator("[data-throughput]")).toContainText("partner, expires");
+  await expect(page.locator("[data-throughput] time").first()).toHaveAttribute("datetime", day(2));
+  await expect(page.locator("[data-throughput]")).toContainText("Fixture grant");
+  await expect(page.locator("[data-points]")).toHaveText("Unavailable");
+  await expect(page.locator("section[aria-labelledby='leases-h']")).toContainText("Active leases are unavailable");
+  await expect(page.locator("section[aria-labelledby='l-h']")).toContainText("The points ledger is unavailable");
+  await expect(page.locator("#f-h .bd-h-n")).toHaveText(/^\d+$/);
+
+  await openBuilt("leaderboards");
+  await expect(page.locator("[data-leaderboard-unavailable]")).toHaveCount(1);
+  await expect(page.locator("[data-ranking]")).not.toContainText("0 people ranked");
+  await expect(page.locator("[data-track='reviews']")).toContainText("Point rankings unavailable");
+  await expect(page.locator("[data-track='reviewers'] td.num")).toHaveText(/^\d+$/);
+  await expect(page.locator("[data-contributor='9000001']")).toContainText("Points unavailable");
+  await openBuilt("leaderboards", "reviews", "30d");
+  await expect(page.locator("[data-leaderboard-unavailable]")).toHaveCount(1);
+
+  await openBuilt("questions");
+  await expect(page.locator("[data-asked-questions]")).toContainText("API questions are unavailable");
+  await expect(page.locator("[data-question-count]")).not.toContainText("asked through the API");
+  await expect(page.locator("[data-question]")).toHaveCount(2);
+  await openBuilt("findings");
+  await expect(page.locator("[data-section='questions']")).toContainText("API questions are unavailable");
+  await expect(page.locator("[data-all='questions']")).toHaveText("The questions page →");
+  await expect(page.locator("[data-rows='questions'] a[href='/questions/QST-000002/']")).toHaveCount(1);
+  await openBuilt("audit");
+  await expect(page.locator("section[aria-labelledby='entries-h']")).toContainText("Audit entries are unavailable");
+  await expect(page.locator("[data-audit-count]")).toHaveCount(0);
+  await expect(page.locator("section[aria-labelledby='roots-h']")).toContainText("Daily root hashes were not reported");
+
+  // The normal fixture has no ledger entries for Alice, and no active lease for Dave.
+  await page.goto("/people/");
+  await expect(alice.locator("td.num").last()).toHaveText("0.00");
+  await page.goto("/people/alice-fixture/");
+  await expect(page.locator("[data-points]")).toContainText("0.00");
+  await expect(page.locator("section[aria-labelledby='l-h'] .empty")).toHaveText("No ledger entries.");
+  await page.goto("/people/dave-fixture/");
+  await expect(page.locator("section[aria-labelledby='leases-h'] .empty")).toHaveText("No active leases.");
 });
 
 test("sections follow the topline-first order: Work done, Situation report, Topological breakdown, then findings & onboarding", async ({ page }) => {

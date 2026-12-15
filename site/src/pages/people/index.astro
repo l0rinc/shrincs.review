@@ -1,6 +1,7 @@
 ---
 // Everyone who has taken part, as one table. A drill-down of the Leaderboard page ("All contributors").
 import "../../styles/pages-board.css";
+import SnapshotValue from "../../components/SnapshotValue.astro";
 import Base from "../../layouts/Base.astro";
 import Person from "../../components/Person.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
@@ -39,8 +40,9 @@ const people = allPeopleIds()
               <td class="lb-person"><Person id={p.id} /></td>
               <td>{p.tier ?? <span class="muted">Not reported</span>}</td>
               <td>{p.roles.length > 0 ? p.roles.join(", ") : <span class="muted">None</span>}</td>
-              {[p.findings, p.reviews, p.leases].map((n) => <td class:list={["num", n === 0 && "bd-zero"]}>{n}</td>)}
-              <td class:list={["num", p.points === 0 && "bd-zero"]}>{formatPoints(p.points)}</td>
+              {[p.findings, p.reviews].map((n) => <td class:list={["num", n === 0 && "bd-zero"]}>{n}</td>)}
+              <td class:list={["num", p.leases === 0 && "bd-zero"]}><SnapshotValue>{p.leases}</SnapshotValue></td>
+              <td class:list={["num", p.points === 0 && "bd-zero"]}><SnapshotValue>{formatPoints(p.points)}</SnapshotValue></td>
             </tr>
           ))}
         </tbody>

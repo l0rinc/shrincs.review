@@ -1,0 +1,12 @@
+---
+// A missing build input cannot establish whether a live count is zero or a list is empty.
+import { snapshotMissing } from "../lib/data.ts";
+
+interface Props {
+  unavailable?: string;
+}
+const { unavailable } = Astro.props;
+---
+{snapshotMissing
+  ? unavailable ? <span class="muted">{unavailable}</span> : <><span aria-hidden="true">—</span><span class="sr-only">Unavailable</span></>
+  : <slot />}

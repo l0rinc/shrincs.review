@@ -12,7 +12,7 @@ import Ref from "../../components/Ref.astro";
 import Time from "../../components/Time.astro";
 import UntrustedText from "../../components/UntrustedText.astro";
 import WrapId from "../../components/WrapId.astro";
-import { askedQuestions, findings, graveyard, nodeIndex, openAskedQuestions, openFollowUps, policy, repo } from "../../lib/data.ts";
+import { askedQuestions, findings, graveyard, nodeIndex, openAskedQuestions, openFollowUps, policy, repo, snapshot } from "../../lib/data.ts";
 import { plural } from "../../lib/format.ts";
 import { dateOnly, isOpenQuestion, isQuestion, newest } from "../../lib/work.ts";
 
@@ -20,6 +20,7 @@ import { dateOnly, isOpenQuestion, isQuestion, newest } from "../../lib/work.ts"
 // answered, and follow-up questions still waiting for triage.
 const captured = [...nodeIndex.values()].filter(isQuestion);
 const openCaptured = captured.filter((q) => isOpenQuestion(q.data));
+const questionsReported = Array.isArray(snapshot.questions);
 const questionTotal = askedQuestions.length + captured.length + openFollowUps.length;
 const openTotal = openAskedQuestions.length + openCaptured.length + openFollowUps.length;
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -69,10 +70,11 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
   <section class="section" id="questions" aria-labelledby="questions-h" data-section="questions">
     <div class="section-head">
       <h2 id="questions-h">Open questions</h2>
-      <p>{openTotal > openRows.length ? `newest ${openRows.length} of ${openTotal} open` : `${openTotal} open`}</p>
+      {questionsReported && <p>{openTotal > openRows.length ? `newest ${openRows.length} of ${openTotal} open` : `${openTotal} open`}</p>}
     </div>
     <p class="note">Questions nobody has answered yet: those people asked through the Task API, captured questions, and follow-up questions that agents raised while working on a task.</p>
-    {openRows.length === 0 ? <p class="empty">No open questions.</p> : (
+    {!questionsReported && <p class="note">API questions are unavailable for this build. Only repository records are shown.</p>}
+    {openRows.length === 0 ? <p class="empty">{questionsReported ? "No open questions." : "No open questions in the repository."}</p> : (
       <ul class="rowlist" data-rows="questions">
         {openRows.map((r) => (
           <li>
@@ -84,7 +86,7 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
         ))}
       </ul>
     )}
-    <p class="more-link"><a href="/questions/" data-all="questions">{questionTotal > 0 ? `All ${plural(questionTotal, "question")} →` : "The questions page →"}</a></p>
+    <p class="more-link"><a href="/questions/" data-all="questions">{questionsReported && questionTotal > 0 ? `All ${plural(questionTotal, "question")} →` : "The questions page →"}</a></p>
   </section>
 
   <section class="section" id="leads" aria-labelledby="leads-h" data-section="leads">

@@ -3,6 +3,13 @@
 // older snapshots send flat keys such as "T1_leases". Both become one tier table (tiers as rows, limits as columns);
 // everything else becomes groups of "key, value" rows. Nothing is ever printed as JSON.
 
+import type { SnapshotStatus } from "@shrincs/checker";
+
+export function reportedBudget(budget: SnapshotStatus["budget"] | undefined) {
+  // Older snapshots can have real values without the flag, including a measured zero.
+  return budget?.reported === false ? undefined : budget;
+}
+
 export interface TierTable {
   /** The limit keys, in first-seen order. */
   columns: { key: string; label: string }[];
