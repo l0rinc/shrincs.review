@@ -10,7 +10,8 @@ import Ref from "../../components/Ref.astro";
 import Time from "../../components/Time.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import WrapId from "../../components/WrapId.astro";
-import { findings, graveyard, repo, snapshot } from "../../lib/data.ts";
+import { findings, graveyard, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
+import { graveyardTotals } from "../../lib/graveyard.ts";
 import { plural } from "../../lib/format.ts";
 import { facetCounts, newest } from "../../lib/work.ts";
 
@@ -20,16 +21,8 @@ const byKind = facetCounts(GRAVEYARD_KINDS, entries, (e, k) => e.kind === k);
 const byReason = facetCounts(GRAVEYARD_REASONS, entries, (e, r) => e.reason_code === r);
 const submittedCount = entries.filter((e) => !e.derived).length;
 const derivedCount = entries.length - submittedCount;
-// Per-target counts: releases without a submission (from leases) and refuted findings (from derived state).
-const targetsOfTask = (task: string) => repo.tasks.find((t) => t.data.id === task)?.data.targets ?? (task.startsWith("FND-") ? [task] : []);
-const perTarget = new Map<string, { releases: number; refutations: number }>();
-const bump = (t: string, k: "releases" | "refutations") => {
-  const v = perTarget.get(t) ?? { releases: 0, refutations: 0 };
-  v[k] += 1;
-  perTarget.set(t, v);
-};
-for (const l of snapshot.leases) if ((l.state === "released" && l.release_reason !== "submitted") || l.state === "expired") for (const t of targetsOfTask(l.task)) bump(t, "releases");
-for (const f of findings) if (f.state === "refuted") for (const t of f.targets) bump(t, "refutations");
+const taskTargets = new Map(repo.tasks.map(({ data }) => [data.id, data.targets ?? []] as const));
+const { rows, unassigned } = graveyardTotals(snapshotMissing ? undefined : snapshot.leases, taskTargets, findings);
 const hasGrvPage = (id: string) => repo.graveyard.some((g) => g.data.id === id);
 ---
 <Base title="Graveyard" description="What did not work in the open SHRINCS security review, kept on the record: refuted and withdrawn findings, null results and failed refutations."
@@ -184,14 +177,31 @@ const hasGrvPage = (id: string) => repo.graveyard.some((g) => g.data.id === id);
   <section class="section" aria-labelledby="tgt-h">
     <div class="section-head">
       <h2 id="tgt-h">Per target</h2>
-      <p>{plural(perTarget.size, "target")}</p>
+      <p>{plural(rows.length, "target")}</p>
     </div>
-    <p class="note">Releases counts leases released for a reason other than a submission, or expired, on tasks about the target. Refutations counts findings about the target whose derived state is refuted.</p>
-    {perTarget.size === 0 ? <p class="empty">Nothing recorded per target yet.</p> : (
+    <p class="note" data-release-window>
+      Releases count leases that expired or were released for a reason other than submission.
+      {snapshotMissing
+        ? " Release counts are unavailable for this build."
+        : " The API snapshot includes ended leases from the last 7 days."}
+      See the <a href="/data/">API export</a> for older leases.
+      Refutations count findings currently marked refuted, regardless of date.
+      A lease or finding can count toward more than one target.
+    </p>
+    {unassigned > 0 && <p class="note" data-unassigned-releases>Releases with no recorded task targets are omitted from the table ({unassigned}).</p>}
+    {rows.length === 0 ? (
+      <p class="empty">{snapshotMissing ? "No refutations recorded per target." : "Nothing recorded per target yet."}</p>
+    ) : (
       <div class="table-scroll table-narrow" tabindex="0" role="region" aria-label="Releases and refutations per target">
         <table>
           <thead><tr><th scope="col">Target</th><th scope="col" class="num">Releases</th><th scope="col" class="num">Refutations</th></tr></thead>
-          <tbody>{[...perTarget.entries()].sort().map(([t, v]) => <tr><td><Ref id={t} withTitle /></td><td class="num">{v.releases}</td><td class="num">{v.refutations}</td></tr>)}</tbody>
+          <tbody>{rows.map(({ target, releases, refutations }) => (
+            <tr data-release-target={target}>
+              <td><Ref id={target} withTitle /></td>
+              <td class="num">{releases ?? "Not reported"}</td>
+              <td class="num">{refutations}</td>
+            </tr>
+          ))}</tbody>
         </table>
       </div>
     )}

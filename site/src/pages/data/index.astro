@@ -8,13 +8,17 @@ import { plural } from "../../lib/format.ts";
 
 const count = (n: number) => n.toLocaleString("en-US");
 ---
-<Base title="Data export" description="Everything this site shows, as static JSON files named by their SHA-256.">
+<Base title="Data export" description="Site content files and the separate task API export in JSON.">
   <header class="page-head">
     <h1>Data export</h1>
-    <p class="lede">Everything this site shows is also available as static JSON. Each file is named by the SHA-256 of its bytes,
-      so a file never changes once published.</p>
-    <p>The <a href="/data/content-manifest.json">manifest</a> points at the current set. Live task-API data (audit log and ledger
-      segments) is published separately by the API in <code>/data/api-manifest.json</code>.</p>
+    <p class="lede">The <a href="/data/content-manifest.json">site manifest</a> lists the JSON files in this build.
+      Each file is named by the SHA-256 of its bytes.</p>
+    <p id="api-export">The task API publishes a separate manifest at <code>/data/api-manifest.json</code>.
+      In its <code>files</code> list, each <code>path</code> is relative to <code>/data/</code>.
+      Entries of kind <code>audit</code> hold the full log in segments. Use <code>first_seq</code> and
+      <code>last_seq</code> to find the segment you need. The <code>ledger</code> and <code>leases</code>
+      entries each point to one file. The lease export includes older leases outside the snapshot’s seven-day window.
+      The API export and this site can have different publication times.</p>
     <SnapshotNote />
   </header>
 
@@ -31,5 +35,15 @@ const count = (n: number) => n.toLocaleString("en-US");
         </table>
       </div>
     )}
+  </section>
+
+  <section class="section" aria-labelledby="reading-h">
+    <h2 id="reading-h">Reading the manifest</h2>
+    <p>Each entry gives the file’s size in bytes and the number of items in its <code>records</code> array.
+      To check a download, compare its byte count and SHA-256 with the entry before parsing the JSON.</p>
+    <p>Each file includes the time of the task API snapshot in <code>generated_from_snapshot</code>.
+      A newer snapshot changes the file’s hash and name even when the records are identical.
+      When a build has no snapshot, it uses <code>1970-01-01T00:00:00Z</code> as a placeholder.
+      In that case, the task definitions alone cannot tell you how many slots are free.</p>
   </section>
 </Base>

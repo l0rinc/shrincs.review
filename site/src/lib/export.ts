@@ -32,7 +32,7 @@ export const exportFiles: ExportFile[] = [
   file("pins", "Baseline pin files.", repo.pins),
   file("graveyard", "Derived and submitted graveyard entries.", graveyard),
   file("people", "People with their public facts.", allPeopleIds().map((id) => personInfo(id))),
-  file("governance", "Maintainer roster, badges, tier overrides and conflicts register.", [repo.governance]),
+  file("governance", "Maintainers, badges, eligibility exceptions, conflicts, throughput grants, implementers and organisation admins.", [repo.governance]),
   file("activity", "Activity feed items.", activity),
   file("policy-versions", "Versions of every policy file used for this build.", Object.entries(policy).map(([k, v]) => ({ policy: k, version: (v as { version?: string }).version ?? null }))),
   file("protocol", "Protocol versions mirrored on this site.", protocol.versions.map((v) => ({ version: v.version, sha256: v.sha256 }))),

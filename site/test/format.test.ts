@@ -1,6 +1,19 @@
 // Text helpers used by every page (site/src/lib/format.ts): plurals and UTC timestamps (UX audit items 5 and 7).
 import { describe, expect, it } from "vitest";
-import { noun, plural, utc } from "../src/lib/format.ts";
+import { auditWindow, noun, plural, utc } from "../src/lib/format.ts";
+
+describe("auditWindow", () => {
+  it("distinguishes an empty snapshot from a single entry", () => {
+    expect(auditWindow([])).toBe("No audit entries were available for this build.");
+    expect(auditWindow([{ seq: 1 }])).toBe("Across all operations, this snapshot covers entry 1.");
+    expect(auditWindow([{ seq: 12 }])).toContain("Earlier entries are outside this snapshot.");
+  });
+  it("uses the oldest and newest sequence numbers, independently of the number of rows", () => {
+    const tail = Array.from({ length: 500 }, (_, i) => ({ seq: 1042 - i }));
+    expect(auditWindow(tail)).toBe("Across all operations, this snapshot covers entries 543–1042. Earlier entries are outside this snapshot.");
+    expect(auditWindow([{ seq: 2 }, { seq: 1 }])).toBe("Across all operations, this snapshot covers entries 1–2.");
+  });
+});
 
 describe("plural", () => {
   it("uses the singular for exactly one", () => {

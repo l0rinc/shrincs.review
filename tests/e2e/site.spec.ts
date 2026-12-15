@@ -397,7 +397,28 @@ test("data manifest entries resolve and hashes match", async ({ request }) => {
     const body = await res.body();
     expect(createHash("sha256").update(body).digest("hex")).toBe(f.sha256);
     expect(f.path).toBe(`/data/content/${f.sha256}.json`);
+    expect(body.byteLength).toBe(f.bytes);
+    const payload = JSON.parse(body.toString("utf8"));
+    expect(payload.name).toBe(f.name);
+    expect(payload.generated_from_snapshot).toBe(manifest.generated_from_snapshot);
+    expect(Array.isArray(payload.records)).toBe(true);
+    expect(payload.records).toHaveLength(f.records);
+    if (f.name === "governance") {
+      expect(f.description).toContain("eligibility exceptions");
+      expect(payload.records).toHaveLength(1);
+      for (const key of ["maintainers", "badges", "exceptions", "conflicts", "throughput", "implementers", "org_admins"]) {
+        expect(Array.isArray(payload.records[0][key])).toBe(true);
+      }
+    }
   }
+  const names = manifest.files.map((f: { name: string }) => f.name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names).toEqual(expect.arrayContaining([
+    "findings", "findings-index", "nodes", "tasks", "pins", "graveyard", "people", "governance", "activity", "policy-versions", "protocol",
+  ]));
+  expect(manifest.schema).toBe("shrincs-content-manifest/1");
+  const fixture = JSON.parse(readFileSync(resolve("tests/fixtures/api-snapshot.json"), "utf8"));
+  expect(manifest.generated_from_snapshot).toBe(fixture.generated_at);
 });
 
 test("pages load no external resources and have no inline scripts or styles", async ({ page }) => {

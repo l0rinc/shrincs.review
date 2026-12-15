@@ -13,6 +13,16 @@ export function noun(n: number, one: string, many?: string): string {
   return n === 1 ? one : (many ?? `${one}s`);
 }
 
+/** Describe the whole snapshot before filtering or paging. Audit entries arrive here newest first. */
+export function auditWindow(entries: readonly { seq: number }[]): string {
+  const oldest = entries.at(-1)?.seq;
+  const newest = entries[0]?.seq;
+  if (oldest === undefined || newest === undefined) return "No audit entries were available for this build.";
+  const span = entries.length === 1 ? `entry ${oldest}` : `entries ${oldest}–${newest}`;
+  const earlier = oldest > 1 ? " Earlier entries are outside this snapshot." : "";
+  return `Across all operations, this snapshot covers ${span}.${earlier}`;
+}
+
 export interface UtcTime {
   /** Machine-readable value for <time datetime>: the instant in UTC, to the second, or the date for a date-only input. */
   iso: string;

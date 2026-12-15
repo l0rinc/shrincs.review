@@ -466,6 +466,17 @@ test("a long generated identifier breaks once at most and loses no character", a
   expect(Math.round(lines)).toBe(1);
 });
 
+test("the graveyard distinguishes recent releases from all refutations", async ({ page }) => {
+  await page.goto("/graveyard/");
+  const note = page.locator("[data-release-window]");
+  await expect(note).toContainText("last 7 days");
+  await expect(note).toContainText("regardless of date");
+  await expect(note.getByRole("link", { name: "API export" })).toHaveAttribute("href", "/data/");
+  const cells = page.locator("[data-release-target='SPC-shrincs-overview'] td.num");
+  await expect(cells).toHaveText(["1", "1"]);
+  await expect(page.locator("[data-unassigned-releases]")).toHaveCount(0);
+});
+
 test("the graveyard keeps one anchor per entry, and a finding links to its entry", async ({ page }) => {
   await page.goto("/findings/FND-000003/");
   const link = page.locator("section[aria-labelledby='gy-h'] a[href='/graveyard/#GRV-auto-FND-000003']");

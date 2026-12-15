@@ -6,6 +6,7 @@ import type { SnapshotAuditEntry } from "@shrincs/checker";
 import Base from "../../layouts/Base.astro";
 import AuditTable from "../../components/AuditTable.astro";
 import { auditEntries, auditOps, pages } from "../../lib/audit.ts";
+import { auditWindow } from "../../lib/format.ts";
 
 export const getStaticPaths = (() => {
   const out: { params: { slug: string | undefined }; props: { entries: SnapshotAuditEntry[]; page: number; pageCount: number; base: string; total: number; op?: string } }[] = [];
@@ -22,11 +23,12 @@ export const getStaticPaths = (() => {
 }) satisfies GetStaticPaths;
 const props = Astro.props;
 ---
-<Base title={props.op ? `Audit log: ${props.op}` : props.page > 1 ? `Audit log, page ${props.page}` : "Audit log"} description="Every state change the task API makes, as an append-only, hash-chained log.">
+<Base title={props.op ? `Audit log: ${props.op}` : props.page > 1 ? `Audit log, page ${props.page}` : "Audit log"} description="Recent entries from the task API audit log, grouped by operation and page.">
   <header class="page-head">
     <h1>Audit log{props.op && <>: <code class="verbatim">{props.op}</code></>}{props.page > 1 && `, page ${props.page}`}</h1>
-    <p class="lede">Every state change the task API makes is an append-only, hash-chained entry: each entry's hash covers the previous
-      entry's hash, so any edit to history is detectable. The full log is also in the <a href="/data/">data export</a>.</p>
+    <p class="lede">The task API records state changes in an append-only, hash-chained log. This page shows recent entries.
+      The operation filter and page counts cover only the entries in this build.</p>
+    <p data-audit-window>{auditWindow(auditEntries)} See the <a href="/data/#api-export">API export</a> for the full published log.</p>
   </header>
   <AuditTable {...props} />
 </Base>

@@ -5,9 +5,9 @@ import "../../styles/pages-info.css";
 const pages = [
   { href: "/status/", name: "Status", line: "The state of the task API, the protocol version with its hash and signing key, the active baseline, limits and incidents." },
   { href: "/notices/", name: "Notices", line: "Dated notices about rule and baseline changes." },
-  { href: "/audit/", name: "Audit log", line: "Every state change the task API makes, as an append-only, hash-chained log." },
+  { href: "/audit/", name: "Audit log", line: "Recent entries from the task API audit log, with links to the published export." },
   { href: "/orchestrator/", name: "Orchestrator", line: "What the project's own agent did in each run, what the policy check dropped, and what it spent." },
-  { href: "/data/", name: "Data export", line: "Everything this site shows, as static JSON files named by their SHA-256." },
+  { href: "/data/", name: "Data export", line: "The site’s JSON files and the separate task API export." },
 ];
 ---
 <section class="section" aria-labelledby="operations" data-about="operations">

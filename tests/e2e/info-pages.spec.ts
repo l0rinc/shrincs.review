@@ -526,6 +526,8 @@ test.describe("baseline, learn and the operations pages", () => {
 
   test("/audit/: full hashes that wrap, a filter that is a row of plain links, counts that agree", async ({ page }) => {
     await page.goto("/audit/");
+    const scope = page.locator("[data-audit-window]");
+    await expect(scope).toContainText("Across all operations, this snapshot covers entries 1–12.");
     const rows = page.locator("[data-audit-table] tbody tr");
     await expect(page.locator("[data-audit-count]")).toContainText(`${await rows.count()} entries`);
     for (const hash of await page.locator("[data-audit-hash]").allInnerTexts()) expect(hash.replace(/\s/g, "")).toMatch(HEX64);
@@ -537,6 +539,12 @@ test.describe("baseline, learn and the operations pages", () => {
     await expect(page).toHaveURL(/\/audit\/op\/lease\.issue\/$/);
     await expect(page.locator("[data-audit-filter] a[aria-current='true']")).toHaveText("lease.issue");
     await expect(page.locator("[data-audit-count]")).toContainText("3 entries");
+    await expect(scope).toContainText("Across all operations, this snapshot covers entries 1–12.");
+    await scope.getByRole("link", { name: "API export" }).click();
+    await expect(page).toHaveURL(/\/data\/#api-export$/);
+    await expect(page.locator("#api-export code")).toHaveText([
+      "/data/api-manifest.json", "files", "path", "/data/", "audit", "first_seq", "last_seq", "ledger", "leases",
+    ]);
     // On a phone the table scrolls in its own box and a hash takes two lines at most.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/audit/");
@@ -561,6 +569,9 @@ test.describe("baseline, learn and the operations pages", () => {
     const files = page.locator("[data-manifest] tr[data-export]");
     await expect(page.locator("[data-file-count]")).toContainText(`${await files.count()} files`);
     for (const hash of await files.locator(".pi-hash a").allInnerTexts()) expect(hash.replace(/\s/g, "")).toMatch(HEX64);
+    await expect(files.filter({ hasText: "eligibility exceptions" })).toHaveAttribute("data-export", "governance");
+    const guide = page.locator('section[aria-labelledby="reading-h"]');
+    await expect(guide.locator("code")).toHaveText(["records", "generated_from_snapshot", "1970-01-01T00:00:00Z"]);
   });
 });
 
