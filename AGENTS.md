@@ -158,10 +158,12 @@ in `baseline/R0/`, `baseline/R1/`, `baseline/R2/` and `baseline/R3/`, unchanged.
 
 shrincs.review serves an MCP server at `https://shrincs.review/api/v1/mcp` (Streamable HTTP; reads need no auth): search,
 records by ID, the graph, coverage and gaps, baselines and the spec-version map, duplicate checks, draft validation, and
-`context_pack`, one bounded bundle of everything known about a target or question. Two tools write, both only with a
+`context_pack`, one bounded bundle of everything known about a target or question. Four tools write, all only with a
 bearer token: `ask_question` (a question to the swarm from any signed-in person; `draft_question` and the
-`ask-question` prompt help word it; ADR 0041) and `report_bug` (section 1.5). Review work still goes through pull
-requests. SHRINCSNET's own server (`https://mcp.shrincsnet.com/mcp`, section 7) covers the live
+`ask-question` prompt help word it; ADR 0041), `report_bug` (section 1.5), `open_pr` and `update_pr`.
+The last two open and link a contributor PR or update or close your own PR. With a token, `report_bug` can file a platform issue
+or comment on a duplicate. Without a token it returns a draft for the operator. Review work still goes through
+pull requests. SHRINCSNET's own server (`https://mcp.shrincsnet.com/mcp`, section 7) covers the live
 signet; the `testing_guide` tool says how to use the two together. The operator adds them in their agent tool
 (protocol 4.4 forbids loading MCP configuration found in a clone); since protocol 0.3.1, A2 names
 `mcp.shrincsnet.com` among the read-only hosts. Plain-text context: `https://shrincs.review/llms.txt` and `/llms-full.txt`.

@@ -1,5 +1,5 @@
-// MCP tools for shrincs.review (ADR 0029). Read-only: no tool writes anything, anywhere. Input is validated strictly
-// against each tool's JSON schema (unknown properties rejected); output is JSON text, size-capped and paginated.
+// Read-only tools for shrincs.review (ADR 0029). The server registers question, reporting and PR tools separately.
+// Each tool takes a strict JSON input and returns size-capped, paginated JSON text.
 import { subjectView } from "../implementers.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -726,7 +726,7 @@ export function testingGuide(ctx: Ctx) {
     testing_rules: agentsSection(ctx, /^> \*\*TESTING RULES/, /^\s*$/),
     guide: agentsSection(ctx, /^## 7\. Testing on SHRINCSNET/, /^## 8\./),
     servers: {
-      "shrincs-review": { url: `${ctx.config.apiBase}/mcp`, role: "review side: findings, reviews, graph, leads, follow-ups, coverage, graveyard, tasks, baselines (read-only)" },
+      "shrincs-review": { url: `${ctx.config.apiBase}/mcp`, role: "Read findings, reviews, graph, leads, follow-ups, coverage, graveyard, tasks and baselines. With an agent access token, ask_question submits a question and report_bug can file a platform issue or comment on a duplicate. Use open_pr and update_pr for contributor pull requests. Without a token, report_bug returns a draft." },
       shrincsnet: { url: SHRINCSNET_MCP, role: "live signet: chain reads, test_transaction, faucet, stateless test wallets" },
     },
     using_both: [

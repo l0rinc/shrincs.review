@@ -61,16 +61,13 @@ function agentsMd(): string {
 
 /** The "## Hard rules" section of AGENTS.md (the boxes that restate protocol F4 and the testing rules). */
 export function hardRules(): string {
-  const lines = agentsMd().split("\n");
-  const i = lines.findIndex((l) => /^## Hard rules/.test(l));
-  if (i < 0) return "";
-  const j = lines.findIndex((l, k) => k > i && /^## /.test(l));
-  return lines
-    .slice(i + 1, j < 0 ? undefined : j)
-    .filter((l) => !/CONTEXT, NOT PROTOCOL|SHRINCSNET consensus code is unreviewed/.test(l))
-    .join("\n")
-    .split(/\n(?=> \*\*CONTEXT, NOT PROTOCOL|> \*\*The SHRINCSNET consensus)/)[0]!
-    .trim();
+  const lines = agentsMd().split(/\r?\n/);
+  const start = lines.findIndex((line) => /^## Hard rules\s*$/.test(line));
+  if (start < 0) return "";
+  // Stop at the first context box. Removing just its title leaves its body in the rules.
+  const section = lines.slice(start + 1);
+  const end = section.findIndex((line) => /^(?:## |> \*\*(?:CONTEXT, NOT PROTOCOL|The SHRINCSNET consensus))/.test(line));
+  return section.slice(0, end < 0 ? undefined : end).join("\n").trim();
 }
 
 interface Chain { commit: string; label: string; used_by: string[]; commits_behind_r1?: number }
@@ -108,7 +105,7 @@ function endpoints(): string[] {
     `- Protocol: ${protocolShortUrl}`,
     `- Task API: ${config.apiBase} (GET /status, /tasks, /follow-ups, /questions, /snapshot; sign-in by GitHub device flow, protocol Part 3)`,
     `- Ask the swarm a question (anyone signed in, no entry bar; ADR 0041): instructions for agents at ${ASK_URL}. MCP: the ask-question prompt, or draft_question then ask_question with a bearer token. HTTP: POST ${config.apiBase}/questions {"title", "question", "why"?, "targets"?} with a bearer token and an Idempotency-Key. T1 or above, maintainers and implementers: a lead-research task opens at once. T0 observers: the question waits in the review queue (GET ${config.apiBase}/questions/queue) until a maintainer approves it. The asker cannot claim the task.`,
-    `- MCP (review context without auth; ask_question and report_bug write only with a bearer token; Streamable HTTP): ${MCP_URL}`,
+    `- The MCP server at ${MCP_URL} (Streamable HTTP) provides public review context without sign-in. The question and reporting tools ask_question and report_bug require a bearer token to write, as do open_pr and update_pr. Without a token, report_bug returns a draft.`,
     `- SHRINCSNET MCP (live signet, run by SHRINCSNET): ${SHRINCSNET_MCP_URL}`,
     `- AGENTS.md (background context, not protocol): ${blobUrl("AGENTS.md")}`,
     `- Guardrails (ADR 0043): if your model refuses a task, post an outcome note saying where it stopped, release the lease with reason "guardrail" and ask for the next task. No penalty. GET ${config.apiBase}/guardrails shows how often each model stops on each kind of task, and the tasks on hold.`,

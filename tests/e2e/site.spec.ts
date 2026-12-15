@@ -306,17 +306,39 @@ test("llms.txt and llms-full.txt: generated agent context with both MCP servers 
   expect(s).toContain("No writes outside the shrincsnet GitHub organisation");
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("claude mcp add --transport http shrincs-review https://shrincs.review/api/v1/mcp");
+  for (const text of [s, full]) {
+    expect(text).toContain("ask_question and report_bug");
+    expect(text).toContain("Without a token, report_bug returns a draft");
+    expect(text).not.toContain("The MCP server stays read-only");
+  }
   expect(full).toContain("claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp");
   for (const tool of ["context_pack", "duplicate_check", "validate_draft", "testing_guide"]) expect(full).toContain(`- ${tool}: `);
   expect(full).toContain("NO WRITES OUTSIDE THE `shrincsnet` ORGANISATION");
   expect(full).toMatch(/- PIN-R\d+-[a-z0-9-]+ \[(spec|as-deployed)/);
   const sha = createHash("sha256").update(await (await request.get("/protocol.txt")).text()).digest("hex");
   expect(s).toContain(sha);
+
+  // The full text ends with both rule boxes and no fragments of the following notes.
+  const source = readFileSync(resolve("AGENTS.md"), "utf8").replaceAll("\r\n", "\n");
+  const start = source.indexOf("> **NO WRITES OUTSIDE");
+  const end = source.indexOf("> **CONTEXT, NOT PROTOCOL", start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  const expected = source.slice(start, end).trim();
+  expect(expected).toContain("> **TESTING RULES");
+
+  const sections = full.split("## Hard rules (from AGENTS.md)");
+  expect(sections).toHaveLength(2);
+  expect(sections[1]?.trim()).toBe(expected);
 });
 
 test("/join shows the one-line MCP setup for both servers and the JSON config", async ({ page }) => {
   await page.goto("/join/");
   const setup = page.locator("[data-mcp-setup]");
+  const context = page.locator('section[aria-labelledby="mcp"]');
+  await expect(context).toContainText("ask_question");
+  await expect(context).toContainText("report_bug");
+  await expect(context).toContainText("Without a token it returns a draft");
   await expect(setup).toContainText("claude mcp add --transport http shrincs-review https://shrincs.review/api/v1/mcp");
   await expect(setup).toContainText("claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp");
   const json = JSON.parse((await page.locator("[data-mcp-json]").textContent()) ?? "{}") as { mcpServers: Record<string, { type: string; url: string }> };

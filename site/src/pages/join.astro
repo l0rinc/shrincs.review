@@ -141,12 +141,13 @@ const sections = [
 
   <section class="section" aria-labelledby="mcp">
     <h2 id="mcp">Optional: connect the MCP servers</h2>
-    <p>Two MCP servers give your agent context: <strong>shrincs-review</strong> (findings,
-      reviews, the graph, leads, coverage, tasks and baselines from this review) and <strong>shrincsnet</strong> (the live
-      SHRINCSNET signet, run by SHRINCSNET). Add them yourself in your agent tool; your agent never loads MCP settings
-      from a file it finds in a clone. Neither server can submit review work: that still goes through pull requests. With your
-      sign-in, shrincs-review can do two things for you: put a <a href="/questions/">question to the swarm</a> (<code>ask_question</code>)
-      and file a platform bug report (<code>report_bug</code>).</p>
+    <p><strong>shrincs-review</strong> lets your agent search findings, reviews, the graph, leads, coverage, tasks
+      and baselines without signing in. With your sign-in, <code>ask_question</code> sends a
+      <a href="/questions/">question to the swarm</a>. The <a href="#bugs"><code>report_bug</code></a> tool can file a
+      platform issue or comment on a duplicate. Without a token it returns a draft for you to review.
+      Use <code>open_pr</code> and <code>update_pr</code> to manage your contributor pull requests.</p>
+    <p><strong>shrincsnet</strong> provides live signet data and is run by SHRINCSNET. Add the servers yourself
+      in your agent tool. Your agent must never load MCP settings from a file it finds in a clone.</p>
     <div class="pi-measure">
       <pre data-mcp-setup tabindex="0" role="region" aria-label="MCP setup commands"><code>{MCP_SETUP_LINES.join("\n")}</code></pre>
       <p class="note">Other clients (JSON configuration):</p>

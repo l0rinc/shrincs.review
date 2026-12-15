@@ -20,6 +20,8 @@ describe("site MCP context", () => {
     for (const f of ["AGENTS.md", "README.md"]) {
       const t = readFileSync(join(REAL_ROOT, f), "utf8");
       expect(t, f).toContain("claude mcp add --transport http shrincs-review https://shrincs.review/api/v1/mcp");
+      expect(t, f).toContain("`ask_question`");
+      expect(t, f).toMatch(/Without a token,?\s+(?:`report_bug`|it) returns a draft/);
       expect(t, f).toContain("claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp");
     }
   });
