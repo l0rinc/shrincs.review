@@ -965,6 +965,27 @@
       "automatic": true,
       "proof_related": true,
       "advisory": true
+    },
+    {
+      "object": "FND-000004",
+      "kind": "finding",
+      "verdict": "needs-info",
+      "severity": null,
+      "confidence": 0.5,
+      "duplicate_of": null,
+      "citations": [],
+      "reasoning": "The example still needs a date.",
+      "model": "fixture",
+      "cost_usd": 0,
+      "effect": "decides",
+      "status": "decided",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "at": "2026-12-09T11:15:00Z",
+      "automatic": true,
+      "proof_related": true,
+      "advisory": false,
+      "prover_verification": { "at": "2026-12-09T11:20:00Z", "by": "fixture", "evidence": "Fixture verification" }
     }
   ],
   "questions": [

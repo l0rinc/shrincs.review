@@ -38,8 +38,9 @@ const others = (Object.keys(WINDOWS) as WindowKey[]).filter((w) => w !== window)
   <div class="page-head">
     <h1>{label}, {span}</h1>
     {board === "reviewers" ? (
-      <p class="lede">Ranks reviewers by how often their counted reviews matched the final outcome of a decided finding. Only people with at least
-        {REVIEWER_MIN} decided reviews in the window are listed, so accuracy is visible apart from volume. Tier T0 accounts are never ranked.</p>
+      <p class="lede">Ranks reviewers by how often their counted reviews match findings that were accepted, refuted or marked as duplicates.
+        The window uses the date of each review. A finding that ends as withdrawn, rescoped or redacted has no match to score.
+        Only people with at least {REVIEWER_MIN} decided reviews in the window are listed. Tier T0 accounts are never ranked.</p>
     ) : board === "rising" ? (
       <p class="lede">Ranks tier T1+ contributors with a positive net point gain {window === "all" ? "overall" : `in the ${span}`}, paired with points-per-day velocity since first credited contribution, confirmed-finding rate, and a Findings / Reviews / Nulls split so real security review stands apart from null farming.</p>
     ) : board === "velocity" ? (

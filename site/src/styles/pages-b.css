@@ -153,6 +153,8 @@
   .review .kv dt, .review .kv dd { padding-top: 7px; padding-bottom: 7px; }
   @media (max-width: 640px) {
     .review { padding: 16px; }
+    /* Keep the review's inline target padding from changing the height of a note. */
+    .review > p.note a { display: inline; margin-block: 0; }
     .review .kv dt { padding-bottom: 0; }
     .review .kv dd { padding-top: 2px; }
   }

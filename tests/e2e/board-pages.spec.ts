@@ -503,6 +503,10 @@ test.describe("leaderboard", () => {
   test("an empty board says so in one line and shows how to get on it", async ({ page }) => {
     await page.goto("/leaderboards/reviewers/all/");
     await expect(page.locator("h1")).toHaveText("Reviewer match rate, all time");
+    const rules = page.locator("main .page-head .lede");
+    await expect(rules).toContainText("accepted, refuted or marked as duplicates");
+    await expect(rules).toContainText("date of each review");
+    await expect(rules).toContainText("withdrawn, rescoped or redacted has no match to score");
     const empty = page.locator("[data-leaderboard-empty]");
     await expect(empty).toHaveCount(1);
     await expect(empty).toContainText("Nobody has 10 decided reviews yet.");

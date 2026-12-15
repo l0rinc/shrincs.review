@@ -187,6 +187,25 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("main [data-back-link]")).toHaveCount(1);
 });
 
+test("a review shows a version note only when its subject file differs", async ({ page }) => {
+  await page.goto("/node/REV-000001/");
+  const note = page.locator("[data-review-version]");
+  await expect(note.locator("code")).toHaveText([
+    "f080918f9ea414dfe846730c9eadca2078e31be0",
+    "191988acef1c181838e88fc3894f57aad7304ac7",
+  ]);
+  await expect(note.getByRole("link", { name: "Subject history" })).toHaveAttribute("href", /\/commits\/main\/findings\/FND-000001\/finding\.md$/);
+
+  // The second fixture cites the Git blob of the current finding.md.
+  await page.goto("/node/REV-000002/");
+  await expect(page.locator("[data-record='REV-000002']")).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await page.goto("/findings/FND-000001/");
+  await expect(page.locator("#REV-000001 [data-review-version]")).toBeVisible();
+  await expect(page.locator("#REV-000002")).toBeVisible();
+  await expect(page.locator("#REV-000002 [data-review-version]")).toHaveCount(0);
+});
+
 test("an unreviewed claim says so in its header and shows when it was received", async ({ page }) => {
   await page.goto("/findings/FND-000090/");
   await expect(page.locator("h1")).toHaveText("Intake fixture: unscreened critical claim");

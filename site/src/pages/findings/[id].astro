@@ -9,6 +9,7 @@ import Severity from "../../components/Severity.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import Person from "../../components/Person.astro";
 import Agent from "../../components/Agent.astro";
+import ReviewVersion from "../../components/ReviewVersion.astro";
 import Ref from "../../components/Ref.astro";
 import Md from "../../components/Md.astro";
 import Links from "../../components/Links.astro";
@@ -186,7 +187,7 @@ const note = readingNotes.get(f.id);
       </section>
     )}
 
-    {designation && <AutoReviewSection id={f.id} d={designation} overturned={o?.designation?.overturned === true} />}
+    {designation && <AutoReviewSection id={f.id} d={designation} />}
 
     {implEntries.length + implReviewEntries.length > 0 && <ImplementerSection finding={f.id} entries={implEntries} reviewEntries={implReviewEntries} />}
 
@@ -208,6 +209,7 @@ const note = readingNotes.get(f.id);
                     By {reviewer !== undefined ? <Person id={reviewer} /> : "unknown"}, using <Agent agent={rv.agent} />{rv.lease && <>, lease <span class="mono">{rv.lease}</span></>}.
                     {reviewer !== undefined && personInfo(reviewer).badge && " Expert badge holder."}
                   </p>
+                  <ReviewVersion subject={rv.subject} blob={rv.subject_blob_sha} />
                   <dl class="kv">
                     <div><dt>Severity assessment</dt><dd>{rv.severity_assessment ? <>{rv.severity_assessment.level} (relies on the “{rv.severity_assessment.definition}” definition)</> : "none given"}</dd></div>
                     <div><dt>Reproduction</dt><dd>{rv.reproduction}{logs.length > 0 && <>; logs: {logs.map((u, i) => <>{i > 0 && ", "}{isHttps(u) ? <a href={u} rel="ugc nofollow noopener">log {i + 1}</a> : <span class="mono">{u}</span>}</>)}</>}</dd></div>

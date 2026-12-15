@@ -1,0 +1,17 @@
+---
+import { historyUrl } from "../lib/config.ts";
+import { reviewVersionDifference } from "../lib/data.ts";
+
+interface Props {
+  subject: unknown;
+  blob: unknown;
+}
+const change = reviewVersionDifference(Astro.props.subject, Astro.props.blob);
+---
+{change && (
+  <p class="note" data-review-version>
+    This review cites subject version <code>{change.recorded}</code>.
+    This build contains <code>{change.current}</code>.
+    <a href={historyUrl(change.path)}>Subject history</a>
+  </p>
+)}

@@ -1,26 +1,27 @@
 ---
 // The automatic designation of a finding or graph node (ADR 0035). Model output about contributor data: every text
 // field is untrusted and rendered through Astro's escaping (UntrustedText, plain), never as HTML or Markdown.
-// State labels: "advisory" (prover rule: proof-related, never decided automatically), "provisional" (high or critical,
-// awaiting a maintainer), "overturned" (counted reviews in the appeal window decided otherwise), else "decided".
+// The state tag describes the automatic review. A later decision can give the record a different outcome.
 // Laid out as the other sections of a record page are: a note, the state as tags, definition rows (.kv), then the
 // reasoning in its untrusted box. Shared classes only: the section is rendered on finding and node pages.
 import UntrustedText from "./UntrustedText.astro";
 import Ref from "./Ref.astro";
 import Time from "./Time.astro";
-import type { SiteDesignation } from "../lib/data.ts";
+import type { NodeStatus, SnapshotDesignation } from "@shrincs/checker";
+import { outcomes } from "../lib/data.ts";
+import { automaticReviewLabel } from "../lib/automatic-review-label.ts";
 
-interface Props { id: string; d: SiteDesignation; overturned?: boolean }
-const { id, d, overturned = false } = Astro.props;
-const advisory = d.advisory === true || d.proof_related === true;
-const state = advisory ? "advisory" : overturned ? "overturned" : d.status === "provisional" ? "provisional" : "decided";
-const stateNote: Record<string, string> = {
+interface Props { id: string; d: SnapshotDesignation; nodeStatus?: NodeStatus | null }
+const { id, d, nodeStatus = null } = Astro.props;
+const state = automaticReviewLabel(d, outcomes.get(id)?.designation?.overturned === true, nodeStatus);
+const stateNote: Record<typeof state, string> = {
   advisory: d.prover_verification
-    ? "Proof-related: shown as advice only. A prover verification has been recorded."
-    : "Proof-related: shown as advice only. The outcome stays undecided until a prover verification is recorded.",
-  provisional: "High or critical: provisional until a maintainer confirms it.",
-  overturned: "Overturned: counted reviews filed within the appeal window reached a different decision.",
-  decided: d.status === "confirmed" ? "Decided; confirmed by a maintainer." : "Final classification from cumulative automatic review (overturnable within the appeal window).",
+    ? "A prover verification has been recorded. The automatic review is still advisory."
+    : "This automatic review is advice only. It needs a recorded prover verification before it can affect the outcome.",
+  "needs-info": "The model asked for more information. This automatic review sets no outcome.",
+  provisional: "A maintainer must confirm this automatic review before it can decide a high or critical finding.",
+  overturned: "Counted reviews reached a different decision within the appeal window.",
+  decided: d.status === "confirmed" ? "A maintainer confirmed this automatic review." : "Cumulative automatic review sets the outcome. Counted reviews can overturn it within the appeal window.",
 };
 const conf = typeof d.confidence === "number" && Number.isFinite(d.confidence) ? d.confidence.toFixed(2) : "not given";
 // The state is always in the text of the tag; a state that is not final is also marked by a dashed outline.

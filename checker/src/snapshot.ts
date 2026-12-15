@@ -247,7 +247,11 @@ export interface SnapshotDesignation {
   model: string;
   cost_usd: number;
   effect: "decides" | "provisional";
-  status: "decided" | "provisional" | "confirmed";
+  status: "advisory" | "decided" | "provisional" | "confirmed";
+  // publicDesignation includes these fields. Older snapshots may omit them.
+  advisory?: boolean;
+  proof_related?: boolean;
+  prover_verification?: { at?: string | null; by?: string | null; evidence?: string | null } | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
   at: string;

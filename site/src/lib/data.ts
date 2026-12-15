@@ -1,5 +1,6 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @shrincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
+import { createHash } from "node:crypto";
 import { GITHUB_LOGIN_RE, profileKeys } from "./profile-urls.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -155,19 +156,11 @@ for (const l of snapshot.leases) {
 
 // ---------------------------------------------------------------- automatic designations (ADR 0035)
 
-/**
- * A designation as the site shows it. The snapshot shape plus the prover-rule fields (optional: absent in older
- * snapshots). All text in it is model output about contributor data: untrusted, rendered escaped only.
- */
-export type SiteDesignation = SnapshotDesignation & {
-  advisory?: boolean;
-  proof_related?: boolean;
-  prover_verification?: { at?: string; by?: string | null; evidence?: string } | null;
-};
-export const designations = new Map<string, SiteDesignation>(
-  ((snapshot as { designations?: SiteDesignation[] }).designations ?? []).filter((d) => d && typeof d.object === "string").map((d) => [d.object, d]),
+// Model output about contributor data. Render the text through the same untrusted envelope as other records.
+export const designations = new Map<string, SnapshotDesignation>(
+  (snapshot.designations ?? []).filter((d) => d && typeof d.object === "string").map((d) => [d.object, d]),
 );
-export function designationFor(id: string): SiteDesignation | undefined {
+export function designationFor(id: string): SnapshotDesignation | undefined {
   return designations.get(id);
 }
 
@@ -524,6 +517,22 @@ export function backlinks(id: string): Map<string, ShownLink[]> {
     out.set(b.label, list);
   }
   return out;
+}
+
+// Review references are Git blob IDs. Use the exact content bytes once per subject per build.
+// A version difference is for readers only. The checker still determines the outcome.
+const subjectBlobs = new Map<string, string>();
+export function reviewVersionDifference(subject: unknown, recorded: unknown): { path: string; recorded: string; current: string } | null {
+  if (typeof subject !== "string" || typeof recorded !== "string" || !/^[0-9a-f]{40}$/i.test(recorded)) return null;
+  const node = nodeIndex.get(subject);
+  if (!node) return null;
+  let current = subjectBlobs.get(node.path);
+  if (!current) {
+    const bytes = readFileSync(join(CONTENT_ROOT, node.path));
+    current = createHash("sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
+    subjectBlobs.set(node.path, current);
+  }
+  return current === recorded.toLowerCase() ? null : { path: node.path, recorded, current };
 }
 
 const allReviews: RecordFile<ReviewFrontMatter>[] = [...repo.reviews, ...repo.findings.flatMap((b) => b.reviews)];
@@ -1082,7 +1091,7 @@ export function velocityBoard(window: WindowKey): RisingRow[] {
 
 const SUPPORT = new Set(["valid", "valid-narrower"]);
 const REFUTE = new Set(["invalid", "not-reproducible", "out-of-scope"]);
-export type MatchResult = "matched" | "mismatched" | "pending" | "not-counted";
+export type MatchResult = "matched" | "mismatched" | "pending" | "not-counted" | "Not applicable";
 
 const findingById = new Map(repo.findings.map((x) => [x.finding.data.id, x]));
 /** Whether a review matched its finding's final outcome (§3.7.1 matched_final), from the checker's counted flags. */
@@ -1098,6 +1107,8 @@ export function reviewMatch(findingId: string, reviewId: string): MatchResult {
   if (o.state === "accepted") return SUPPORT.has(v) ? "matched" : "mismatched";
   if (o.state === "refuted") return REFUTE.has(v) ? "matched" : "mismatched";
   if (o.state === "duplicate") return v === "duplicate-of" && rev.data.duplicate_of === o.duplicate_of ? "matched" : "mismatched";
+  // These outcomes close the round without accepting, refuting or identifying a duplicate.
+  if (o.state === "withdrawn" || o.state === "rescoped" || o.state === "redacted") return "Not applicable";
   return "pending";
 }
 

@@ -627,11 +627,21 @@ test("finding page shows a provisional automatic review; its text is escaped (AD
   expect(dialog).toBe(false);
 });
 
+test("a verified request for information sets no outcome on either view of the record", async ({ page }) => {
+  for (const route of ["/findings/FND-000004/", "/node/FND-000004/"]) {
+    await page.goto(route);
+    const section = page.locator("[data-auto-review='FND-000004']");
+    await expect(section).toHaveAttribute("data-auto-review-state", "needs-info");
+    await expect(section.locator("[data-auto-review-note]")).toContainText("sets no outcome");
+    await expect(section).toContainText("Prover verification");
+  }
+});
+
 test("node page shows an advisory (proof-related) automatic review; pages without one have none", async ({ page }) => {
   await page.goto("/node/CON-one-time-signature/");
   const sec = page.locator("[data-auto-review='CON-one-time-signature']");
   await expect(sec).toHaveAttribute("data-auto-review-state", "advisory");
-  await expect(sec.locator("[data-auto-review-note]")).toContainText("undecided until a prover verification is recorded");
+  await expect(sec.locator("[data-auto-review-note]")).toContainText("needs a recorded prover verification");
   await expect(sec.locator("[data-auto-verdict]")).toHaveText("needs-info");
   await page.goto("/node/CON-merkle-tree/");
   await expect(page.locator("[data-auto-review]")).toHaveCount(0);
