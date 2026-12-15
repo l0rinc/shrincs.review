@@ -186,6 +186,14 @@ test.describe("join", () => {
     await page.goto("/join/");
     await expect(page.locator("[data-eligibility]")).toContainText("Who can take tasks.");
     await expect(page.locator("[data-tier-table] table")).toBeVisible();
+    await expect(page.locator("[data-tier-policy]")).toContainText("daily submission figures are advisory");
+    const t2 = page.locator("[data-tier-rule='T2']");
+    await expect(t2).toContainText("1 accepted output across 1 UTC day");
+    await expect(t2).toContainText("The API checks for reversals in the past 30 days");
+    await expect(t2).toContainText("The policy lists 7 days");
+    const t3 = page.locator("[data-tier-rule='T3']");
+    await expect(t3).toContainText("no independence violations");
+    await expect(t3).toContainText("reach T3 directly from T1");
     const facts = page.locator("dl[data-protocol-facts]");
     await expect(facts.locator("dt").first()).toHaveText("Version");
     expect(await facts.locator("[data-protocol-sha]").innerText()).toMatch(HEX64);

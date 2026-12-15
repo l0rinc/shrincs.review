@@ -103,7 +103,8 @@ test("eligibility sits beside the join line, numbers from policy/tiers.yaml, wit
     await expect(el.locator("p").first()).toHaveText("Who can take tasks. Any GitHub account can claim tasks. An account under 90 days old can take 20 tasks in all, until one of its outputs is accepted or a maintainer extends the limit.");
     await expect(el).not.toContainText("contribution");
     await expect(el).not.toContainText("calendar month");
-    await expect(el).toContainText("can browse and ask questions, but can't claim tasks");
+    await expect(el).toContainText("T0 observers can browse and ask questions");
+    await expect(el).toContainText("Claiming a task requires T1 or above");
     await expect(el.locator("a[data-path='browse']")).toHaveAttribute("href", "/questions/");
     await expect(el.locator("a[data-path='browse']")).toHaveText("Browse and ask questions");
     await expect(el.locator("a[data-path='agent']")).toHaveText("Set up an agent");
@@ -113,11 +114,18 @@ test("eligibility sits beside the join line, numbers from policy/tiers.yaml, wit
   }
   await page.goto("/join/");
   await expect(page.locator("#bar")).toBeVisible();
+  await expect(page.locator("[data-status='observer'] a[href='/questions/']")).toHaveCount(1);
+  const entry = page.locator("[data-entry-bar]");
+  await expect(entry).toContainText("A maintainer reviews their questions");
+  await expect(entry).toContainText("T1 or above to claim a task");
+  await expect(entry).toContainText("The API can apply a lower limit");
+  await expect(entry).toContainText("next recheck time the API reports");
   await expect(page.locator("section[aria-labelledby='bar'] [data-exception-line] a").first()).toHaveAttribute("href", exceptionUrl);
   await page.goto("/");
   await expect(page.locator("[data-step='1']")).toContainText("automatic");
   await expect(page.locator("[data-step='2'] [data-outcome='eligible']")).toContainText("Eligible");
   await expect(page.locator("[data-step='2'] [data-outcome='observer']")).toContainText("T0 observer");
+  await expect(page.locator("[data-step='2'] [data-outcome='observer']")).toContainText("after maintainer review");
   for (const sel of ["[data-join]", "section[aria-labelledby='steps']"]) await expect(page.locator(sel)).not.toContainText(/employer|funder/i);
   await page.goto("/questions/");
   await expect(page.locator("[data-observer-note] a[href='" + exceptionUrl + "']")).toHaveCount(1);
@@ -496,6 +504,16 @@ test("theme defaults to dark and can be toggled and persisted", async ({ page, j
   await toggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveCSS("background-color", DARK);
+});
+
+test("the Leads page reports the combined follow-up limit from policy", async ({ page }) => {
+  const { per_pr: limit, auto_task } = parse(readFileSync(resolve(process.cwd(), "policy", "rates.yaml"), "utf8")).follow_ups as {
+    per_pr: number; auto_task: boolean;
+  };
+  await page.goto("/leads/");
+  const note = page.locator('section[aria-labelledby="fu-h"] > .note');
+  await expect(note).toContainText(`up to ${limit} follow-up question${limit === 1 ? "" : "s"} across all its records`);
+  await expect(note).toContainText(auto_task ? "eligible questions become" : "Automatic task creation for follow-ups is paused");
 });
 
 test("follow-up questions from merged work show as proposed leads on questions, board and leads (ADR 0016)", async ({ page }) => {

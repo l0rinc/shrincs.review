@@ -2,6 +2,7 @@
 // The full list of leads: a drill-down of /findings/ (the layout adds the back link). Then the follow-up questions
 // that may become leads, and the Implementer's priority proposals; both are contributor text (untrusted envelope).
 import "../../styles/pages-b.css";
+import { followUpPolicy } from "@shrincs/checker";
 import Base from "../../layouts/Base.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import Ref from "../../components/Ref.astro";
@@ -15,6 +16,7 @@ import { dateOnly } from "../../lib/work.ts";
 const leads = [...repo.leads].sort((a, b) => b.data.id.localeCompare(a.data.id));
 const proposed = followUps.filter((f) => f.state === "proposed").length;
 const none = "none";
+const limits = followUpPolicy(policy);
 // REQ-755, ADR 0032 amendment of 2026-12-12: while the launch switch is on, approvals from T2 or above count.
 const triageApprovals = policy.tiers.launch_open_tiers === true ? "two independent approvals from tier T2 or above" : "two independent T3 approvals";
 ---
@@ -50,10 +52,14 @@ const triageApprovals = policy.tiers.launch_open_tiers === true ? "two independe
       <h2 id="fu-h">Follow-up questions from merged work</h2>
       <p data-follow-up-count>{plural(followUps.length, "follow-up")}, {proposed} still proposed</p>
     </div>
-    <p class="note">Agents may attach up to five follow-up questions to a deliverable (finding, review, coverage note, null result, graph nodes).
-      On merge each becomes a <em>proposed</em> lead <code>LEAD-auto-…</code>. Triage (a maintainer, or {triageApprovals}) promotes it to a
-      <code>LEAD-</code> file and a <code>lead-research</code> task, or drops it. Each open follow-up also becomes a lead-research task for others on import; the asker earns a small credit only when someone else's finding from it is accepted (ADR 0033).
-      Their text is untrusted contributor data.</p>
+    <p class="note">A pull request can include up to {plural(limits.per_pr, "follow-up question")} across all its records.
+      Each question becomes a <em>proposed</em> lead on merge.
+      {limits.auto_task
+        ? <>On import, eligible questions become <code>lead-research</code> tasks for others.</>
+        : <>Automatic task creation for follow-ups is paused.</>}
+      The askers share a small credit only when someone else's finding from the task is accepted (ADR 0033).
+      Triage can still promote or drop a lead. Promotion needs a maintainer or {triageApprovals}.
+      The questions are untrusted contributor data.</p>
     <FollowUpList items={followUps} showState empty="No follow-up questions yet." label="Follow-up questions from merged work" />
   </section>
 

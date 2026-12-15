@@ -51,8 +51,8 @@ none
 
 ## Follow-up questions (optional)
 
-<!-- Questions you noticed that are out of scope or need more work (protocol 6.12–6.16, ADR 0016). Put them in the
-deliverable's front matter as a `follow_ups:` list (title, question, why, targets, optional severity_guess and
-suggested_kind), at most 5 per PR. Check open leads and /questions/ first; near-duplicates fail validation.
-They become proposed leads on merge, earn no points, and are credited as attribution only. Here, give the count or "none". -->
+<!-- Include at most 3 follow-ups across the whole PR (protocol 6.12–6.16, ADR 0033). For a finding, review,
+coverage note, graveyard record or graph node, put the questions in its front matter under `follow_ups:`
+(title, question, why, targets, optional severity_guess and suggested_kind). Check open leads and /questions/
+for duplicates first. Give the count or "none" here. -->
 none

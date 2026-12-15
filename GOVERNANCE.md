@@ -65,7 +65,9 @@ node the designation counts as the accepting or rejecting review.
    verdicts; refuted with `Q(claimed)` refuting verdicts and no support (for `high`/`critical` claims, 3 unanimous
    refutations from T2+ reviewers suffice); duplicate with 2 votes for the same earlier finding (3 including a T3 or
    badge holder for `high`/`critical`).
-3. **Escalation:** conflicting verdicts open 2 extra T3 or badge-holder slots, once per review round.
+3. Conflicting verdicts trigger **escalation** once per review round, opening 2 extra slots. With
+   [open tiers](policy/tiers.yaml) during launch, eligible reviewers at T1 or above can take escalation slots.
+   The usual minimum of T3 or an expert badge applies when open tiers are off.
 4. **Supermajority** after escalation: accept at `S ≥ Q(s)+1` and `S/total ≥ 0.75`; refute at `R ≥ Q(claimed)` and
    `R/total ≥ 0.67`; duplicate at 3 or more votes for the same finding and `≥ 0.67`. Otherwise a maintainer decides
    with a `DEC-` file.

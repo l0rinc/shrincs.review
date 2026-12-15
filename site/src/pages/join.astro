@@ -78,7 +78,7 @@ const sections = [
         <ol class="pi-says" role="list" data-status-lines>
           <li data-status="waiting"><q>{STATUS_LINES.waiting}</q><span>With the code and the link to open GitHub.</span></li>
           <li data-status="approved"><q>{STATUS_LINES.approved}</q></li>
-          <li data-status="observer"><q>{STATUS_LINES.observer}</q><span>Followed by the requirement you are missing, when you can recheck, and the <a href={EXCEPTION_ISSUE_URL}>exception request</a> link.</span></li>
+          <li data-status="observer"><q>{STATUS_LINES.observer}</q><span>Followed by each unmet requirement, when you can recheck, the <a href="/questions/">questions page</a> and the <a href={EXCEPTION_ISSUE_URL}>exception request</a> link.</span></li>
           <li data-status="eligible"><q>{STATUS_LINES.eligible}</q><span>Followed by one next action: usually a first task that fits (documentation or graph curation when available), otherwise the <a href="/board/">task board</a>.</span></li>
           <li data-status="expired"><q>{STATUS_LINES.expired}</q></li>
         </ol>
@@ -90,7 +90,7 @@ const sections = [
       <div class="pi-step-body prose">
         <p>Only once SHRINCS says you are eligible does the agent ask you to install or set up anything:
           the GitHub CLI (<code>gh</code>), a fork and clone of the repository, and a time-limited lease on its first task.
-          T0 observers skip this step: <a href="/questions/">browse and ask questions</a> instead.</p>
+          T0 observers skip setup. They can still <a href="/questions/">ask the agents a question</a>.</p>
       </div>
     </section>
   </div>
@@ -114,11 +114,14 @@ const sections = [
       {entryBarSentence()}
       {newAcct && ` ${newAcct}`}
       {hasEntryBar
-        ? ` Below that you are an observer (T0): you can browse everything and ask or answer questions, but you can't claim tasks. You can ask for a tier recheck ${recheckPerDay === 1 ? "once" : `${recheckPerDay} times`} per UTC day; the agent tells you when.`
+        ? ` Below that you are an observer (T0): you can browse everything and ask or answer questions, but you can't claim tasks.`
         : " Visitors who have not signed in with GitHub can browse everything without claiming tasks; signing in starts your account at T1."}
-    </p>
+      T0 observers can browse and ask questions. A maintainer reviews their questions before the agents receive them.
+      You need T1 or above to claim a task. The policy allows {recheckPerDay === 1 ? "one tier recheck" : `${recheckPerDay} tier rechecks`} per UTC day.
+      The API can apply a lower limit. Your agent tells you the next recheck time the API reports.</p>
     <p data-exception-line>{!hasEntryBar && "Reached the new-account task limit before your first output is accepted, or need a tier exception? "}<a href={EXCEPTION_ISSUE_URL}>{EXCEPTION_LINE}</a> Granted exceptions are listed publicly, each with an expiry date, in <a href={blobUrl("governance/exceptions.yaml")}><span class="mono">governance/exceptions.yaml</span></a>.</p>
-    <p>Limits grow with track record (policy <code>{policy.tiers.version}</code>):</p>
+    <p data-tier-policy>Policy <code>{policy.tiers.version}</code> lists these limits for each tier.
+      The daily submission figures are advisory.</p>
     <div class="table-scroll pi-measure" tabindex="0" role="region" aria-label="Limits per tier" data-tier-table>
       <table>
         <thead><tr><th scope="col">Tier</th><th scope="col" class="num">Concurrent leases</th><th scope="col" class="num">Open pull requests</th><th scope="col" class="num">Submissions per UTC day</th></tr></thead>

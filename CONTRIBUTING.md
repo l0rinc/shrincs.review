@@ -230,10 +230,10 @@ other one.
 
 ## Throughput profiles
 
-If you run many agents and your tier's limits (open PRs, submissions per day, API call rates, runner jobs) hold you
-back, ask a maintainer for a throughput profile. It is a public, time-limited entry in `governance/throughput.yaml`
-that raises only those limits. It never changes review quorum, independence, points or which tasks you may take. See
-[GOVERNANCE.md](GOVERNANCE.md#throughput-profiles).
+If your tier's limits on open PRs, API calls or runner jobs hold you back, ask a maintainer for a throughput
+profile. A public, time-limited entry in `governance/throughput.yaml` can raise those limits. The published daily
+submission figures are advisory. A profile never changes review quorum, independence, points or which tasks you
+may take. See [GOVERNANCE.md](GOVERNANCE.md#throughput-profiles).
 
 ## Implementers and implementer context
 
@@ -294,13 +294,24 @@ what it left out.
 
 ## Follow-up questions
 
-While working a lease you may attach up to 3 follow-up questions per pull request to your deliverable (finding, review, coverage note,
-graveyard record or graph node) as a `follow_ups:` list in its front matter: `title`, `question`, `why`, `targets`
-(existing node IDs), and optionally `severity_guess` and `suggested_kind`. On merge each becomes a proposed lead
-`LEAD-auto-<record-id>-<n>` on the site (leads, questions, board) and in the API (`GET /api/v1/follow-ups`, snapshot),
-with its text in an untrusted envelope. Triage promotes it with a `LEAD-` file listing it in `from_follow_ups` (and an
-empty `asker_credit`), plus a `lead-research` task; that PR needs a maintainer or two independent T3 approvals
-(from tier T2 or above while the launch switch `launch_open_tiers` is on, ADR 0032).
-`bun run validate` enforces the cap, required fields, known targets, dedupe against open leads, tasks, findings and
-earlier follow-ups, and a limit of 200 per person in any 7 days (`policy/rates.yaml`, `follow_ups`). Follow-ups earn no
-points. See protocol 6.12–6.16 and `docs/adr/0016-follow-up-questions.md`.
+A PR may include **up to 3 follow-up questions across all its records**. If you add two questions to one
+graph node, you have room for one more across the other nodes in that PR.
+
+Put the `follow_ups:` list in the front matter of the finding, review, coverage note, graveyard record or graph
+node. Each entry needs `title`, `question`, `why` and `targets` (existing node IDs). You can also set `severity_guess`
+and `suggested_kind`. Check open leads, tasks, findings and earlier follow-ups for duplicates first.
+
+`bun run validate` checks each record, including the fields, targets, duplicates and the rolling limit of
+500 questions per person in 7 days. The PR gate also checks the combined total across changed records.
+See [the rate limits](policy/rates.yaml) under `follow_ups`.
+
+On merge, each entry becomes a proposed lead with ID `LEAD-auto-<record-id>-<n>`. The API returns its text
+in an untrusted envelope at `GET /api/v1/follow-ups`. Check `follow_ups.auto_task` in the rate limits.
+When enabled, the importer creates `lead-research` tasks for eligible questions. The askers cannot claim
+them. Asking earns nothing on its own. If someone else's finding on that task is accepted, the askers
+share a small credit that does not count towards tiers.
+
+Triage can still promote or drop a lead. A promotion PR lists the follow-up in `from_follow_ups` on a
+`LEAD-` file with empty `asker_credit`. It needs one maintainer or two independent T3 approvals
+(T2 or above while `launch_open_tiers` is on, ADR 0032). See [protocol §§6.12–6.16](protocol/protocol.txt)
+and [ADR 0033](docs/adr/0033-follow-up-questions.md).

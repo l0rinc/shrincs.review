@@ -6,7 +6,7 @@ The agent protocol and the task-kind instruction templates (01 §5.1, REQ-501–
 |---|---|
 | `protocol.txt` | The current protocol document, plain text. Version and date are on its first lines. |
 | `versions/protocol-v<version>.txt` | A byte-identical copy of every released version, so old versions stay reachable at stable URLs (REQ-504). |
-| `SHA256SUMS` | SHA-256 of `protocol.txt` and every file in `versions/` (`sha256sum -c SHA256SUMS`). |
+| `SHA256SUMS` | SHA-256 of `protocol.txt` and each `versions/protocol-v<version>.txt` text. Signature files are checked separately. |
 | `templates/<kind>.md` | One instruction template per task kind (01 §3.1.2). Only these templates tell an agent what to do; user-written text fills only their `{{slot}}` placeholders, and always inside an untrusted envelope (REQ-572, REQ-574). |
 
 ## Versioning
@@ -110,8 +110,9 @@ The agent protocol and the task-kind instruction templates (01 §5.1, REQ-501–
   `https://shrincs.review/protocol.txt` and says how to check the file (SHA-256, signed tag, minisign key ID
   `C1DA24EE77117EA2`). 0.2.0 changed only the repository coordinates to `shrincsnet/shrincs.review`; 0.1.0 and 0.2.0
   stay in `versions/`.
-- Every release is a tagged commit in `shrincsnet/shrincs.review`: tag `protocol-v<version>`, file
-  `protocol/protocol.txt` at that tag (REQ-503). The tagged file is the original. The homepage join line names the short site copy
+- Look up a release in `shrincsnet/shrincs.review` by tag `protocol-v<version>`, file
+  `protocol/protocol.txt` at that tag (REQ-503). For older copies such as 0.1.0, the archive in `versions/`
+  also works without a local tag. The homepage join line names the short site copy
   `/protocol.txt`; it and `/swarm/protocol.txt` mirror the current version, `/swarm/protocol-<version>.txt` every
   version. The protocol file states how to check the copy an agent holds against the original.
 - A release adds `versions/protocol-v<version>.txt`, updates `SHA256SUMS`, and updates the hash in the root
@@ -122,18 +123,23 @@ The agent protocol and the task-kind instruction templates (01 §5.1, REQ-501–
 
 ## Signing
 
-Each release has two independent integrity marks. Check whichever exist; this text stays true in both states.
+Run the commands in this section from the repository root. To compare the current and archived texts with
+[`SHA256SUMS`](SHA256SUMS), run `(cd protocol && sha256sum -c SHA256SUMS)`. This also covers 0.1.0.
+To check who signed a release, check the tag and the detached signature separately where available.
 
 1. **Git tag `protocol-v<version>`, SSH-signed.** Created with `bun run sign-protocol` (below) on the commit that
    carries the release. Check it with
    `git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers tag -v protocol-v<version>` (the repo's
    [`allowed_signers`](allowed_signers) lists the tag-signing key) or look for "Verified" on the tag on GitHub.
-   Whether a tag exists, and how it is signed, is visible on GitHub; this file does not record it.
+   The signer list covers tags made with the key introduced in 0.3.0. The 0.2.0 tag used a different SSH key,
+   so Git reports “No principal matched” with this list. The retired minisign key below verifies the 0.2.0 text.
 2. **minisign signature** (03 §2.3 A, Q-I16), published as `protocol.txt.minisig` next to the text, with the public
    key on `/join` and in `/api/v1/status` (`protocol.minisign_pubkey`; `protocol.minisign_key_id` names the key that
    signed). The current key is in [`shrincs-protocol.pub`](shrincs-protocol.pub) (key ID `EB9481D5488883E6`) and in
-   `config/project.json`. Each release's signature is also kept as `versions/protocol-v<version>.txt.minisig`. Check
-   it with `minisign -Vm protocol/protocol.txt -p protocol/shrincs-protocol.pub`.
+   `config/project.json`. The signing PR adds `versions/protocol-v<version>.txt.minisig` to `main` after the tag.
+   Check the current copy with `minisign -Vm protocol/protocol.txt -p protocol/shrincs-protocol.pub`.
+   For an archived copy, use `protocol/versions/protocol-v<version>.txt` as the input and select the public key
+   for that release from the table below.
 
 ### Keys and rotation (ADR 0028)
 
@@ -145,7 +151,7 @@ only under the key it names, and only if the version's `Date:` lies inside that 
 |---|---|---|---|
 | minisign `EB9481D5488883E6` ([`shrincs-protocol.pub`](shrincs-protocol.pub)) | custodial: AWS SSM SecureString `/shrincs/protocol-signing/minisign-secret` (us-east-1, KMS) | from 2026-12-11 | releases signed from 2026-12-11 |
 | SSH `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOr9JvclQU2SUVslgVDMDJQ1CygV7bS2NGKxiGo4odoi` ([`allowed_signers`](allowed_signers)) | custodial: `/shrincs/protocol-signing/tag-ssh-secret` | from 2026-12-11 | `protocol-v*` tags |
-| minisign `C1DA24EE77117EA2` ([`retired/`](retired/shrincs-protocol-C1DA24EE77117EA2.pub)), **retired** | owner, offline | 2026-12-10 to 2026-12-11 | 0.2.0 (`minisign -Vm versions/protocol-v0.2.0.txt -p retired/shrincs-protocol-C1DA24EE77117EA2.pub`) |
+| minisign `C1DA24EE77117EA2` ([`retired/`](retired/shrincs-protocol-C1DA24EE77117EA2.pub)), **retired** | owner, offline | 2026-12-10 to 2026-12-11 | 0.2.0 (`minisign -Vm protocol/versions/protocol-v0.2.0.txt -p protocol/retired/shrincs-protocol-C1DA24EE77117EA2.pub`) |
 
 **Rotation notice (2026-12-11).** On the owner's decision the protocol signing keys moved from the owner's offline
 keys to custodial keys held in the project's AWS account. Every read of either secret is logged by CloudTrail, and
