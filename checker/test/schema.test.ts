@@ -83,6 +83,16 @@ describe("finding schema", () => {
   it("accepts a valid finding", () => {
     expect(rules("finding", path, findingData("FND-000001"))).toEqual([]);
   });
+  it("accepts finding assumptions as text or a list of strings", () => {
+    for (const assumptions of ["One assumption", ["First", "Second"], []]) {
+      expect(rules("finding", path, findingData("FND-000001", { assumptions }))).toEqual([]);
+    }
+  });
+  it("still requires nonempty text for a single assumption or each list item", () => {
+    for (const assumptions of [" ", ["First", " "], ["First", 2]]) {
+      expect(rules("finding", path, { ...findingData("FND-000001"), assumptions })).toContain("schema.type");
+    }
+  });
   it("requires severity_argument for low and above", () => {
     const d = { ...findingData("FND-000001") } as Record<string, unknown>;
     delete d.severity_argument;

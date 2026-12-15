@@ -1,7 +1,21 @@
 // Helpers of the Findings section pages (site/src/lib/work.ts): newest rows, facet counts, labels, wrapped
 // identifiers and the heading levels of contributor Markdown.
 import { describe, expect, it } from "vitest";
+import { INTAKE_NOTES } from "../src/lib/intake.ts";
 import { SECTION_LIMIT, dateOnly, facetCounts, fieldLabel, fitHeadings, idParts, isOpenQuestion, isQuestion, isTimestamp, newest } from "../src/lib/work.ts";
+
+describe("intake notices", () => {
+  it("only calls a pending submission an open pull request", () => {
+    expect(INTAKE_NOTES.intake.source).toBe("open pull request");
+    expect(INTAKE_NOTES["intake-rejected"].source).toBe("intake record");
+    expect(INTAKE_NOTES.withdrawn.source).toBe("closed pull request");
+    expect(INTAKE_NOTES.redacted.source).toBe("intake record");
+    for (const state of ["intake-rejected", "withdrawn", "redacted"] as const) {
+      const note = INTAKE_NOTES[state];
+      expect([note.heading, note.detail].join(" ")).not.toMatch(/awaiting review|passed the intake checks/i);
+    }
+  });
+});
 
 describe("newest", () => {
   const rows = [

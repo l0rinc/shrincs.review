@@ -173,7 +173,7 @@ export interface FindingFrontMatter extends CommonFrontMatter {
   targets: string[];
   claimed_severity: Severity;
   severity_argument?: string;
-  assumptions: string[];
+  assumptions: string | string[];
   evidence: string;
   finder_confidence: number;
   prior_art: string;

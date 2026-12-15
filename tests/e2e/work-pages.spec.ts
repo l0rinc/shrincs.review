@@ -94,16 +94,37 @@ test("the filters are plain links to the facet pages, with counts; no tabs, chip
 });
 
 test("filters can be combined on the page with JavaScript, on a phone too", async ({ page, javaScriptEnabled }) => {
-  test.skip(!javaScriptEnabled, "the combine form is an enhancement; without JavaScript the facet pages do the work");
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/findings/");
     await page.locator("[data-more-filters] > summary").click();
+    if (!javaScriptEnabled) {
+      await expect(page.locator("#findings-filter button[data-filter-clear]")).toBeHidden();
+      await expect(page.locator("[data-facet='finder'] a").first()).toBeVisible();
+      continue;
+    }
     await page.locator("#findings-filter select[name='state']").selectOption("accepted");
     const visible = page.locator("#findings-table tbody tr:visible");
     await expect(visible).toHaveCount(2);
     for (const r of await visible.all()) await expect(r).toHaveAttribute("data-state", "accepted");
     await expect(page.locator("#findings-filter output")).toHaveText("2 of 8 shown");
+    const summary = page.locator("[data-more-filters] > summary");
+    await summary.click();
+    await expect(summary).toHaveText("More filters · 2 of 8 shown");
+    await expect(summary.locator("[data-filter-summary]")).toBeVisible();
+    await expect(visible).toHaveCount(2);
+    await summary.click();
+    await page.locator("#findings-filter button[data-filter-clear]").click();
+    await expect(page.locator("#findings-filter select[name='state']")).toHaveValue("");
+    await expect(visible).toHaveCount(8);
+    await expect(page.locator("#findings-filter output")).toBeEmpty();
+    await expect(summary).toHaveText("More filters");
+
+    // Combining filters narrows the rows on this page. Other severities still have their own links.
+    await page.goto("/findings/claimed/low/");
+    await page.locator("[data-more-filters] > summary").click();
+    await expect(page.locator("#findings-filter select[name='claimed'] option")).toHaveText(["any", "low"]);
+    await expect(page.locator("[data-facet='claimed'] a[href='/findings/claimed/critical/']")).toHaveCount(1);
   }
 });
 
@@ -141,6 +162,13 @@ test("the About filter lists the findings on one subject, and every merged row s
     expect((await r.getAttribute("data-about"))!.split(" ")).toContain("spec");
     await expect(r.locator("[data-row-about]")).toContainText("About: ");
   }
+});
+
+test("a finding shows each assumption once, including a single string", async ({ page }) => {
+  await page.goto("/findings/FND-000001/");
+  await expect(page.locator("section[aria-labelledby='detail-h'] > ul > li")).toHaveCount(2);
+  await page.goto("/findings/FND-000003/");
+  await expect(page.locator("section[aria-labelledby='detail-h'] > ul > li")).toHaveText(["The example uses a single input."]);
 });
 
 test("a finding page has one h1 and its header fields, then the body, then evidence and history", async ({ page }) => {
@@ -197,6 +225,23 @@ test("an unreviewed claim says so in its header and shows when it was received",
   await expect(fields.locator("[data-field='date'] dt")).toHaveText("Received");
   await expect(fields.locator("[data-field='date'] dd time")).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
   await expect(page.locator("[data-intake] time").first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
+});
+
+test("intake status agrees on the list and the individual pages", async ({ page }) => {
+  await page.goto("/findings/");
+  const pending = page.locator("[data-row][data-state='intake'] .col-title");
+  const rejected = page.locator("[data-row][data-state='intake-rejected'] .col-title");
+  await expect(pending).toContainText("(open pull request)");
+  await expect(rejected).toContainText("(intake record)");
+  await expect(rejected).not.toContainText("open pull request");
+
+  await page.goto("/findings/FND-000090/");
+  await expect(page.locator("#intake-note")).toHaveText("Awaiting review");
+  await page.goto("/findings/FND-000091/");
+  await expect(page.locator("[data-finding-kicker]")).toHaveText("Claim rejected at intake");
+  await expect(page.locator("#intake-note")).toHaveText("Rejected at intake");
+  await expect(page.locator("[data-intake]")).toContainText("no longer passes");
+  await expect(page.locator("[data-intake] a")).toHaveCount(1);
 });
 
 test("prose on a finding page keeps to the reading column at 1440px", async ({ page }) => {

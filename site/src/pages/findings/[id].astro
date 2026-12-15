@@ -1,5 +1,5 @@
 ---
-// One finding (01 §12 "Finding page"). Repo findings and intake items from open PRs share the same stable URL (REQ-1211).
+// One finding (01 §12 "Finding page"). Repo findings and intake records share the same stable URL (REQ-1211).
 // Order: header (identifier, title, state, severity, type, targets, credit, date), the claim and the finder's
 // write-up in the reading column, then the evidence, the review outcome and the history.
 import type { GetStaticPaths } from "astro";
@@ -23,6 +23,7 @@ import { readingNotes } from "../../lib/reading-notes.ts";
 import { NOINDEX_STATES, askedByTask, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
 import { SUBJECTS, aboutSentence, isCore } from "../../lib/subject.ts";
 import { blobUrl, discussionSearchUrl, historyUrl } from "../../lib/config.ts";
+import { INTAKE_NOTES } from "../../lib/intake.ts";
 import { fitHeadings } from "../../lib/work.ts";
 // The finding schema accepts `assumptions` as a list of strings or a single string (checker/src/schema.ts).
 const assumptionList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v.trim() !== "" ? [v] : []);
@@ -32,6 +33,7 @@ export const getStaticPaths = (() => findings.map((f) => ({ params: { id: f.id }
 const { f } = Astro.props as { f: FindingRow };
 const noindex = NOINDEX_STATES.includes(f.state);
 const b = f.bundle;
+const intakeNote = f.intake && INTAKE_NOTES[f.intake.state];
 const fm = b?.finding.data;
 // ADR 0041: a finding written under a question's task names the question and the person who asked it.
 const question = fm?.task ? askedByTask.get(fm.task) ?? null : null;
@@ -90,12 +92,11 @@ const note = readingNotes.get(f.id);
 
     {note && <ReadingNote note={note} />}
 
-    {f.source === "intake" && f.intake && (
+    {f.intake && intakeNote && (
       <section class="callout" aria-labelledby="intake-note" data-intake>
-        <h2 id="intake-note">Open pull request, not yet reviewed</h2>
-        <p>This claim passed the submission gate and is public at once, but nobody has reviewed it. Received
-          <Time iso={f.intake.received_at} /> in {typeof f.intake.pr_url === "string" && isHttps(f.intake.pr_url) ? <a href={f.intake.pr_url} rel="ugc nofollow noopener">pull request #{f.intake.pr}</a> : <span>pull request #{f.intake.pr}</span>}.
-          This page is updated when the pull request is merged.</p>
+        <h2 id="intake-note">{intakeNote.heading}</h2>
+        <p>{intakeNote.detail} Received
+          <Time iso={f.intake.received_at} /> in {typeof f.intake.pr_url === "string" && isHttps(f.intake.pr_url) ? <a href={f.intake.pr_url} rel="ugc nofollow noopener">pull request #{f.intake.pr}</a> : <span>pull request #{f.intake.pr}</span>}.</p>
         <SnapshotNote />
       </section>
     )}

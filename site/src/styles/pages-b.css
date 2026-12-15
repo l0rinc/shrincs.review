@@ -19,6 +19,7 @@
   .filter-v { overflow-wrap: anywhere; }
   /* "More filters" folds the other facets away (the shared .fold). */
   .filter-more > summary { font-size: 14.5px; font-weight: 500; }
+  .filter-more[open] > summary [data-filter-summary] { display: none; }
   .filter-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 10px 0 6px; padding-top: 12px; border-top: 1px solid var(--color-line); }
   .filter-form[hidden] { display: none; }
   .filter-form-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: 14.5px; color: var(--color-muted); }

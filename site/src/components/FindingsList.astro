@@ -1,12 +1,13 @@
 ---
 // The findings table with its filters. The filters are plain links to the pre-built facet pages, so they work
-// without JavaScript; /js/filter.js adds a form that combines them on the page. No tabs, no chips.
+// without JavaScript; /js/filter.js adds a form that combines them on the page.
 import "../styles/pages-b.css";
 import Severity from "./Severity.astro";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
 import { FACETS, facetValueLabel, type FacetKey } from "../lib/facets.ts";
 import { SUBJECTS } from "../lib/subject.ts";
+import { INTAKE_NOTES } from "../lib/intake.ts";
 import { readingNotes } from "../lib/reading-notes.ts";
 import { plural } from "../lib/format.ts";
 import { dateOnly, facetCounts } from "../lib/work.ts";
@@ -21,8 +22,14 @@ const FIRST: FacetKey[] = ["about", "state", "claimed"];
 const MORE = facetKeys.filter((k) => !FIRST.includes(k));
 const PILL_FACETS: FacetKey[] = ["about", "state", "claimed", "verified", "type"];
 const MONO: FacetKey[] = ["target"];
-const counts = (k: FacetKey) => facetCounts(FACETS[k].values(), findings, FACETS[k].match, active?.facet === k ? active.value : undefined);
-const localCounts = (k: FacetKey) => facetCounts(FACETS[k].values(), rows, FACETS[k].match);
+// The links navigate across all findings. The form can only narrow the rows on the current page.
+const totals = new Map(facetKeys.map((k) =>
+  [k, facetCounts(FACETS[k].values(), findings, FACETS[k].match, active?.facet === k ? active.value : undefined)] as const));
+const counts = (k: FacetKey) => totals.get(k)!;
+const local = active
+  ? new Map(facetKeys.map((k) => [k, facetCounts(FACETS[k].values(), rows, FACETS[k].match)] as const))
+  : totals;
+const localCounts = (k: FacetKey) => local.get(k)!;
 const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value === v;
 ---
 <div class="filters" role="group" aria-label="Filter findings" data-filters>
@@ -43,7 +50,7 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
     ))}
   </dl>
   <details class="fold filter-more" open={!!active && MORE.includes(active.facet)} data-more-filters>
-    <summary>More filters</summary>
+    <summary>More filters<span data-filter-summary></span></summary>
     <dl class="filter-rows">
       {MORE.map((k) => (
         <div data-facet={k}>
@@ -97,7 +104,7 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
               <span>{FACETS[k].label}</span>
               <select name={k}>
                 <option value="">any</option>
-                {FACETS[k].values().map((v) => <option value={v}>{facetValueLabel(k, v)}</option>)}
+                {localCounts(k).map(({ value }) => <option value={value}>{facetValueLabel(k, value)}</option>)}
               </select>
             </label>
             <button
@@ -144,7 +151,7 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
 <p class="list-count" data-findings-count>
   {active
     ? <><strong>{rows.length}</strong> of {plural(findings.length, "finding")} listed here, newest first. <a href="/findings/" data-show-all>Show all {plural(findings.length, "finding")}</a></>
-    : <><strong>{plural(rows.length, "finding")}</strong>, newest first: every merged finding, and every open finding pull request that passed the submission gate.</>}
+    : <><strong>{plural(rows.length, "finding")}</strong>, newest first. Includes merged findings and intake records from the task API snapshot.</>}
 </p>
 {rows.length === 0 ? <p class="empty">No findings match this filter.</p> : (
   <div class="table-scroll findings-scroll" tabindex="0" role="region" aria-label="Findings">
@@ -157,7 +164,7 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
           <tr role="row" data-row data-type={f.finding_type} data-state={f.state} data-claimed={f.claimed} data-verified={f.verified ?? "unverified"}
               data-about={subjectsOfFinding(f).join(" ")} data-target={f.targets.join(" ")} data-finder={f.authors[0] !== undefined ? personKey(f.authors[0]) : ""} data-source={f.source}>
             <td role="cell"><a href={`/findings/${f.id}/`} class="mono">{f.id}</a></td>
-            <td role="cell" class="col-title">{f.title}{f.source === "intake" && <span class="muted"> (open pull request)</span>}
+            <td role="cell" class="col-title">{f.title}{f.intake && <span class="muted"> ({INTAKE_NOTES[f.intake.state].source})</span>}
               {readingNotes.has(f.id) && <span class="row-plain" data-row-plain>In plain words: {readingNotes.get(f.id)!.plainTitle}</span>}
               {subjectsOfFinding(f).length > 0 && <span class="row-about" data-row-about>About: {subjectsOfFinding(f).map((k) => SUBJECTS[k].label).join(", ")}</span>}</td>
             <td role="cell"><StateLabel state={f.state} /></td>
